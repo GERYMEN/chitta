@@ -97,7 +97,7 @@ import {
   DEFAULT_TRANSACTION_FILTERS,
   TransactionFilters,
 } from '../filters/transactionFilters';
-import { Period } from '../../../domain/periods/period.types';
+import { Period, PeriodOverride } from '../../../domain/periods/period.types';
 import {
   parseIsoOrNull,
   parseStartMode,
@@ -236,6 +236,12 @@ interface TransactionsState {
    */
   selectedPeriod: Period;
   setSelectedPeriod: (period: Period) => void;
+  /**
+   * R4+: a month / custom From-To range configured on Insights that overrides
+   * the preset app-wide (null = using the preset). Persisted alongside filters.
+   */
+  periodOverride: PeriodOverride | null;
+  setPeriodOverride: (override: PeriodOverride | null) => void;
   approve: (id: string, auto?: AutoApproval) => Promise<void>;
   reject: (id: string) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
@@ -558,21 +564,29 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => {
   smsLastSyncedAt: null,
   transactionFilters: DEFAULT_TRANSACTION_FILTERS,
   selectedPeriod: DEFAULT_PERIOD,
+  periodOverride: null,
 
   setTransactionFilters: patch => {
     set(state => ({ transactionFilters: { ...state.transactionFilters, ...patch } }));
     const next = get();
-    persistFilters(next.transactionFilters, next.selectedPeriod);
+    persistFilters(next.transactionFilters, next.selectedPeriod, next.periodOverride);
   },
 
   resetTransactionFilters: () => {
-    set({ transactionFilters: DEFAULT_TRANSACTION_FILTERS, selectedPeriod: DEFAULT_PERIOD });
-    persistFilters(DEFAULT_TRANSACTION_FILTERS, DEFAULT_PERIOD);
+    set({ transactionFilters: DEFAULT_TRANSACTION_FILTERS, selectedPeriod: DEFAULT_PERIOD, periodOverride: null });
+    persistFilters(DEFAULT_TRANSACTION_FILTERS, DEFAULT_PERIOD, null);
   },
 
   setSelectedPeriod: period => {
-    set({ selectedPeriod: period });
-    persistFilters(get().transactionFilters, period);
+    // Choosing a preset chip clears any month / custom override.
+    set({ selectedPeriod: period, periodOverride: null });
+    persistFilters(get().transactionFilters, period, null);
+  },
+
+  setPeriodOverride: override => {
+    set({ periodOverride: override });
+    const next = get();
+    persistFilters(next.transactionFilters, next.selectedPeriod, override);
   },
 
   // R5-fix C10: single-flight — a headless auto-read and the app launch
@@ -631,6 +645,7 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => {
       smsLastSyncedAt: parseIsoOrNull(lastSyncedValue),
       transactionFilters: restored?.filters ?? DEFAULT_TRANSACTION_FILTERS,
       selectedPeriod: restored?.period ?? DEFAULT_PERIOD,
+      periodOverride: restored?.override ?? null,
     });
     // R4b: existing installs get a start without seeing the setup step again.
     // A failure here must never block the app from opening.

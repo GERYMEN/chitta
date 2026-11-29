@@ -98,15 +98,19 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
+  // Both home actions are 48dp tall. minHeight overrides the brand variant's
+  // 56dp floor so Add Record matches the ghost Sync SMS button exactly.
   actionButton: {
     flex: 1,
     height: 48,
+    minHeight: 48,
   },
   actionSlot: {
     flex: 1,
   },
   actionFill: {
     height: 48,
+    minHeight: 48,
   },
   progressTextWrap: {
     flex: 2,

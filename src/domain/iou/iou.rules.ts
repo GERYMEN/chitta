@@ -13,6 +13,27 @@ export function isSettled(share: Pick<IouShare, 'settledAt'>): boolean {
   return share.settledAt != null;
 }
 
+/** Whole calendar days from `now` to `dueAt` (negative = overdue). null if no due. */
+export function daysUntilDue(dueAt: string | null, now: Date): number | null {
+  if (!dueAt) return null;
+  const at = Date.parse(dueAt);
+  if (Number.isNaN(at)) return null;
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const due = new Date(at);
+  const startOfDue = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+  return Math.round((startOfDue - startOfToday) / DAY_MS);
+}
+
+/** Due badge text for an UNSETTLED share: "Due today" / "Due in 5d" / "Overdue 2d". */
+export function dueLabel(dueAt: string | null, now: Date): string | null {
+  const d = daysUntilDue(dueAt, now);
+  if (d == null) return null;
+  if (d < 0) return `Overdue ${-d}d`;
+  if (d === 0) return 'Due today';
+  if (d === 1) return 'Due tomorrow';
+  return `Due in ${d}d`;
+}
+
 /** Signed paise: lent counts +, borrowed counts -. */
 function signed(share: Pick<IouShare, 'direction' | 'amountMinor'>): number {
   return share.direction === 'lent' ? share.amountMinor : -share.amountMinor;
@@ -86,6 +107,28 @@ export function validateSplit(
     sum += share.amountMinor;
   }
   return sum > expenseAmountMinor ? 'over-expense' : null;
+}
+
+/**
+ * Equal split in integer paise (no float). Returns the amount each of the
+ * `participantCount` other people owes when `totalMinor` is divided equally.
+ * `includePayer` counts you as one more share you keep (so others owe less).
+ * The remainder paise go one-at-a-time to the first people; any paise left to
+ * the payer's own share are simply not returned. Sum of the result is always
+ * ≤ totalMinor. Empty when there is no one to split with.
+ */
+export function equalSplitAmounts(
+  totalMinor: number,
+  participantCount: number,
+  includePayer: boolean,
+): number[] {
+  const divisor = includePayer ? participantCount + 1 : participantCount;
+  if (participantCount <= 0 || divisor <= 0 || totalMinor <= 0) return [];
+  const base = Math.floor(totalMinor / divisor);
+  const remainder = totalMinor - base * divisor;
+  const out: number[] = [];
+  for (let i = 0; i < participantCount; i++) out.push(base + (i < remainder ? 1 : 0));
+  return out;
 }
 
 /** Manual entry (borrowed or lent): a positive whole amount. */

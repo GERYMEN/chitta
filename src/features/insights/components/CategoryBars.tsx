@@ -58,11 +58,13 @@ export interface CategoryBarsProps {
   categories: ReadonlyArray<Category>;
   /** A category bar (categoryId) or the "Other" row (null). */
   onPressRow: (row: CategoryBreakdownRow) => void;
+  /** One-line rows (label · bar · amount), no items/% detail line. */
+  compact?: boolean;
   testID?: string;
 }
 
 /** R4: horizontal category bars — ₹ amount, item count and % of spend. */
-export function CategoryBars({ rows, categories, onPressRow, testID }: CategoryBarsProps) {
+export function CategoryBars({ rows, categories, onPressRow, compact, testID }: CategoryBarsProps) {
   const c = useColors();
   const items = useMemo(() => categoryBarItems(rows, categories, c), [rows, categories, c]);
   const byKey = useMemo(() => new Map(items.map(item => [item.datum.key, item])), [items]);
@@ -72,6 +74,7 @@ export function CategoryBars({ rows, categories, onPressRow, testID }: CategoryB
     <ChartBars
       data={data}
       orientation="horizontal"
+      compact={compact}
       formatValue={value => formatRupeesFromMinor(value)}
       formatDetail={datum => {
         const item = byKey.get(datum.key);

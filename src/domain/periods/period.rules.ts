@@ -1,4 +1,4 @@
-import { Period, PeriodRange } from './period.types';
+import { Period, PeriodOverride, PeriodRange } from './period.types';
 
 /**
  * Calendar semantics (skill D9):
@@ -70,4 +70,38 @@ export function periodRange(period: Period, now: Date, timeZone?: string): Perio
   const months = MONTHS_PER_PERIOD[period];
   const from = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1, 0, 0, 0, 0);
   return { from, to: now };
+}
+
+/** Range of an override, both ends inclusive (stored ms → Dates). */
+export function overrideRange(override: PeriodOverride): PeriodRange {
+  return { from: new Date(override.fromMs), to: new Date(override.toMs) };
+}
+
+/** A single calendar month (local), capped at `now` so a current month ends today. */
+export function monthOverride(year: number, month: number, now: Date): PeriodOverride {
+  const from = new Date(year, month, 1, 0, 0, 0, 0);
+  const monthEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  const to = monthEnd.getTime() > now.getTime() ? now : monthEnd;
+  return { kind: 'month', fromMs: from.getTime(), toMs: to.getTime() };
+}
+
+/** A custom From/To span: `from` at local 00:00, `to` at local 23:59:59.999. */
+export function customOverride(fromDate: Date, toDate: Date): PeriodOverride {
+  const from = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate(), 0, 0, 0, 0);
+  const to = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate(), 23, 59, 59, 999);
+  return { kind: 'custom', fromMs: from.getTime(), toMs: to.getTime() };
+}
+
+/** Valid = both numbers, from ≤ to. Used when restoring persisted state. */
+export function isValidOverride(o: unknown): o is PeriodOverride {
+  if (typeof o !== 'object' || o === null) return false;
+  const v = o as Record<string, unknown>;
+  return (
+    (v.kind === 'month' || v.kind === 'custom') &&
+    typeof v.fromMs === 'number' &&
+    typeof v.toMs === 'number' &&
+    Number.isFinite(v.fromMs) &&
+    Number.isFinite(v.toMs) &&
+    v.fromMs <= v.toMs
+  );
 }

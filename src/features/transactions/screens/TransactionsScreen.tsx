@@ -73,7 +73,7 @@ export function TransactionsScreen() {
   // R4: one injected now (device clock, refreshed on focus) feeds the period
   // range AND the TODAY/YESTERDAY headers (fixes B1); the period is shared
   // with Home through the store.
-  const { period, setPeriod, now, range } = useSelectedPeriod();
+  const { period, setPeriod, override, now, range } = useSelectedPeriod();
   const { earliestApprovedAt, pendingCount } = usePeriodNotices(range);
 
   // One pure predicate (transactionFilters.ts) drives the list, the chip
@@ -151,7 +151,12 @@ export function TransactionsScreen() {
             </Text>
 
             <View style={styles.periodBlock}>
-              <PeriodSelector value={period} onChange={setPeriod} />
+              <PeriodSelector
+                value={period}
+                onChange={setPeriod}
+                override={override}
+                onCustomPress={() => navigation.navigate('Insights')}
+              />
               <PeriodNotices
                 range={range}
                 earliestApprovedAt={earliestApprovedAt}

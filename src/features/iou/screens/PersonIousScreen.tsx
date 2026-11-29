@@ -6,12 +6,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button, showDialog, showSnackbar } from '../../../shared/ui';
 import { Icon } from '../../../shared/icons';
 import { HeaderBackButton, HeaderSpacer } from '../../../shared/ui/HeaderBackButton';
-import { radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
+import { avatarColorFor, radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
 import { RootStackParamList } from '../../../app/navigation/routes';
 import { redactText, useRedacted } from '../../../shared/privacy/redaction';
 import { useNow } from '../../../shared/hooks/useNow';
 import { formatRupeesFromMinor } from '../../../shared/utils/currency';
-import { activeShares, isSettled, personNet } from '../../../domain/iou/iou.rules';
+import { activeShares, daysUntilDue, dueLabel, isSettled, personNet } from '../../../domain/iou/iou.rules';
 import { IouShare } from '../../../domain/iou/iou.types';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { SettleError, useIouStore } from '../state/iouStore';
@@ -138,8 +138,8 @@ export function PersonIousScreen() {
     const source = share.sourceTransactionId
       ? transactions.find(t => t.id === share.sourceTransactionId)
       : undefined;
-    if (source) return redactText(source.merchantName);
     if (share.note) return redactText(share.note);
+    if (source) return `Split · ${redactText(source.merchantName)}`;
     return share.direction === 'lent' ? 'You lent' : 'You borrowed';
   }
 
@@ -162,8 +162,8 @@ export function PersonIousScreen() {
         {/* Contact + net card */}
         <View style={styles.card}>
           <View style={styles.contactRow}>
-            <View style={[styles.avatar, owedPositive ? styles.avatarOwed : styles.avatarOwe]}>
-              <Text style={[styles.avatarText, owedPositive ? styles.getText : styles.oweText]}>
+            <View style={[styles.avatar, { backgroundColor: avatarColorFor(displayName).bg }]}>
+              <Text style={[styles.avatarText, { color: avatarColorFor(displayName).fg }]}>
                 {initialsOf(displayName)}
               </Text>
             </View>
@@ -252,6 +252,21 @@ export function PersonIousScreen() {
                     <Text style={styles.shareSub} numberOfLines={1}>
                       {fmtDay(share.createdAt)} · {share.sourceTransactionId ? 'From a split' : 'Manual entry'}
                     </Text>
+                    {dueLabel(share.dueAt, now) ? (
+                      <View
+                        style={[
+                          styles.dueBadge,
+                          (daysUntilDue(share.dueAt, now) ?? 0) < 0 ? styles.dueOverdue : styles.dueSoon,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.dueBadgeText,
+                            { color: (daysUntilDue(share.dueAt, now) ?? 0) < 0 ? c.failedFg : c.pendingFg },
+                          ]}>
+                          {dueLabel(share.dueAt, now)}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                   <View style={styles.shareAmountCol}>
                     <Text style={[styles.shareAmount, share.direction === 'lent' ? styles.getText : styles.oweText]}>
@@ -351,8 +366,6 @@ const makeStyles = (c: ColorTokens) =>
     },
     contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     avatar: { width: 56, height: 56, borderRadius: radii.default, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-    avatarOwed: { backgroundColor: c.approvedBg },
-    avatarOwe: { backgroundColor: c.failedBg },
     avatarText: { ...typography.headlineSm },
     contactText: { flex: 1, minWidth: 0, gap: spacing.xs },
     contactName: { ...typography.headlineMd, color: c.onSurface },
@@ -399,6 +412,10 @@ const makeStyles = (c: ColorTokens) =>
     shareMeta: { flex: 1, minWidth: 0 },
     shareTitle: { ...typography.headlineSm, color: c.onSurface },
     shareSub: { ...typography.labelMd, fontWeight: '500', color: c.outline, marginTop: 2 },
+    dueBadge: { alignSelf: 'flex-start', paddingHorizontal: spacing.xs, paddingVertical: 1, borderRadius: radii.full, marginTop: spacing.xs },
+    dueSoon: { backgroundColor: c.pendingBg },
+    dueOverdue: { backgroundColor: c.failedBg },
+    dueBadgeText: { ...typography.labelSm },
     shareAmountCol: { alignItems: 'flex-end', flexShrink: 0 },
     shareAmount: { ...typography.headlineMd },
     shareDir: { ...typography.labelSm, marginTop: 2 },

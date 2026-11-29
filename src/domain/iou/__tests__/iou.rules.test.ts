@@ -1,6 +1,7 @@
 import {
   activeShares,
   canLinkAsRepayment,
+  equalSplitAmounts,
   linkRepaymentPatch,
   personNet,
   splitTotalForExpense,
@@ -21,6 +22,7 @@ function share(id: string, patch: Partial<IouShare> = {}): IouShare {
     amountMinor: 10000,
     note: null,
     createdAt: '2026-10-01T00:00:00.000Z',
+    dueAt: null,
     settledAt: null,
     repaymentTransactionId: null,
     ...patch,
@@ -124,5 +126,36 @@ describe('repayment link helpers', () => {
     // Only touches iou_repayment links.
     const refund = { ...credit, linkKind: 'refund', linkedTransactionId: 'e' } as Transaction;
     expect(unlinkRepaymentPatch(refund, 'later')).toBe(refund);
+  });
+});
+
+describe('equalSplitAmounts (paise-exact, no float)', () => {
+  it('divides evenly when it divides', () => {
+    expect(equalSplitAmounts(130000, 2, false)).toEqual([65000, 65000]); // ₹1300 / 2
+  });
+
+  it('spreads the remainder one paisa at a time (sum stays exact)', () => {
+    const a = equalSplitAmounts(100, 3, false); // ₹1.00 / 3 = 34,33,33
+    expect(a).toEqual([34, 33, 33]);
+    expect(a.reduce((s, x) => s + x, 0)).toBe(100);
+  });
+
+  it('include-me counts you as one more share; others owe less and you keep the rest', () => {
+    // ₹10.00 among you + 2 => 3 ways; others get 334, 333; your share = 333
+    const a = equalSplitAmounts(1000, 2, true);
+    expect(a).toEqual([334, 333]);
+    const others = a.reduce((s, x) => s + x, 0);
+    expect(others).toBe(667);
+    expect(1000 - others).toBe(333); // your kept share, never negative
+  });
+
+  it('never a float artifact: 0.10 + 0.20 case stays integer paise', () => {
+    const a = equalSplitAmounts(30, 3, false); // 10,10,10 paise
+    expect(a).toEqual([10, 10, 10]);
+  });
+
+  it('empty when nobody to split with or nothing to split', () => {
+    expect(equalSplitAmounts(1000, 0, false)).toEqual([]);
+    expect(equalSplitAmounts(0, 3, false)).toEqual([]);
   });
 });

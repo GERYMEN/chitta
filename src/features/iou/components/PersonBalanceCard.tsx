@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
-import { radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
+import { avatarColorFor, radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
 import { REDACTED_TEXT } from '../../../shared/privacy/redaction';
 import { formatRupeesFromMinor } from '../../../shared/utils/currency';
 
@@ -11,6 +11,8 @@ export interface PersonBalanceCardProps {
   /** Person net in minor units: > 0 owed to you, < 0 you owe. */
   netMinor: number;
   subtitle: string;
+  /** Soonest due among open shares, e.g. "Due in 5d" / "Overdue 2d". */
+  dueBadge?: { label: string; overdue: boolean } | null;
   onPress: () => void;
   testID?: string;
 }
@@ -34,6 +36,7 @@ export function PersonBalanceCard({
   displayName,
   netMinor,
   subtitle,
+  dueBadge,
   onPress,
   testID,
 }: PersonBalanceCardProps) {
@@ -41,8 +44,7 @@ export function PersonBalanceCard({
   const styles = useMemo(() => makeStyles(c), [c]);
   const owed = netMinor > 0;
   const owe = netMinor < 0;
-  const avatar = owed ? styles.avatarOwed : owe ? styles.avatarOwe : styles.avatarSettled;
-  const avatarText = owed ? styles.avatarTextOwed : owe ? styles.avatarTextOwe : styles.avatarTextSettled;
+  const ink = avatarColorFor(displayName);
   const amount = owed
     ? `+${formatRupeesFromMinor(netMinor)}`
     : owe
@@ -55,16 +57,25 @@ export function PersonBalanceCard({
       accessibilityRole="button"
       testID={testID}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <View style={[styles.avatar, avatar]}>
-        <Text style={[styles.avatarText, avatarText]}>{initialsOf(displayName)}</Text>
+      <View style={[styles.avatar, { backgroundColor: ink.bg }]}>
+        <Text style={[styles.avatarText, { color: ink.fg }]}>{initialsOf(displayName)}</Text>
       </View>
       <View style={styles.middle}>
         <Text style={styles.name} numberOfLines={1}>
           {displayName}
         </Text>
-        <Text style={styles.subtitle} numberOfLines={1}>
-          {subtitle}
-        </Text>
+        <View style={styles.subRow}>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+          {dueBadge ? (
+            <View style={[styles.dueBadge, dueBadge.overdue ? styles.dueOverdue : styles.dueSoon]}>
+              <Text style={[styles.dueBadgeText, dueBadge.overdue ? styles.oweText : styles.pendingText]}>
+                {dueBadge.label}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
       <View style={styles.right}>
         <Text style={[styles.amount, owed ? styles.amountOwed : owe ? styles.amountOwe : null]}>
@@ -98,16 +109,17 @@ const makeStyles = (c: ColorTokens) =>
       justifyContent: 'center',
       flexShrink: 0,
     },
-    avatarOwed: { backgroundColor: c.approvedBg },
-    avatarOwe: { backgroundColor: c.failedBg },
-    avatarSettled: { backgroundColor: c.surfaceContainerHigh },
     avatarText: { ...typography.labelLg },
-    avatarTextOwed: { color: c.approvedFg },
-    avatarTextOwe: { color: c.failedFg },
-    avatarTextSettled: { color: c.onSurfaceVariant },
     middle: { flex: 1, minWidth: 0 },
     name: { ...typography.bodyLg, fontWeight: '700', color: c.onSurface },
-    subtitle: { ...typography.labelMd, fontWeight: '500', color: c.outline, marginTop: 1 },
+    subRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 2 },
+    subtitle: { ...typography.labelMd, fontWeight: '500', color: c.outline, flexShrink: 1 },
+    dueBadge: { paddingHorizontal: spacing.xs, paddingVertical: 1, borderRadius: radii.full, flexShrink: 0 },
+    dueSoon: { backgroundColor: c.pendingBg },
+    dueOverdue: { backgroundColor: c.failedBg },
+    dueBadgeText: { ...typography.labelSm },
+    pendingText: { color: c.pendingFg },
+    oweText: { color: c.failedFg },
     right: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
     amount: { ...typography.headlineSm, color: c.onSurface },
     amountOwed: { color: c.approvedFg },

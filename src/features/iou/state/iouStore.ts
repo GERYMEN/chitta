@@ -47,6 +47,18 @@ interface IouState {
     newName: string | null;
     amountMinor: number;
     note: string | null;
+    dueAt?: string | null;
+  }) => Promise<SplitError | null>;
+  /**
+   * Manual group entry: one amount split EQUALLY among several people (each gets
+   * their own share, same direction + note + due date). Null = saved.
+   */
+  addGroup: (input: {
+    direction: IouDirection;
+    people: ReadonlyArray<{ personId: string | null; newName: string | null }>;
+    totalMinor: number;
+    note: string | null;
+    dueAt?: string | null;
   }) => Promise<SplitError | null>;
   /** Settle in full. `transactionId` = the credit (lent) / expense (borrowed) linked as the repayment. */
   settle: (share: IouShare, transactionId: string | null) => Promise<IouSettlePrior | SettleError>;
@@ -115,6 +127,7 @@ export const useIouStore = create<IouState>((set, get) => ({
       amountMinor: input.amountMinor,
       note: null,
       createdAt: now,
+      dueAt: null,
       settledAt: null,
       repaymentTransactionId: null,
     }));
@@ -138,10 +151,46 @@ export const useIouStore = create<IouState>((set, get) => ({
       amountMinor: input.amountMinor,
       note: input.note?.trim() ? input.note.trim() : null,
       createdAt: new Date().toISOString(),
+      dueAt: input.dueAt ?? null,
       settledAt: null,
       repaymentTransactionId: null,
     };
     await iouShareRepository.addShares({ newPeople, shares: [share] });
+    await get().refresh();
+    return null;
+  },
+  addGroup: async input => {
+    const people = input.people.filter(p => p.personId || (p.newName ?? '').trim());
+    if (people.length === 0) return 'no-person';
+    const n = people.length;
+    // Split equally in paise; the remainder spreads one paisa at a time to the
+    // first few people so the parts sum back to exactly totalMinor.
+    const base = Math.floor(input.totalMinor / n);
+    const remainder = input.totalMinor - base * n;
+    const amounts = people.map((_, i) => base + (i < remainder ? 1 : 0));
+    const perError = amounts.map(a => validateManualAmount(a)).find(e => e);
+    if (perError) return perError;
+    const now = new Date().toISOString();
+    const inputs: SplitShareInput[] = people.map((p, i) => ({
+      personId: p.personId,
+      newName: p.newName,
+      amountMinor: amounts[i],
+    }));
+    const { newPeople, personIds } = resolvePeople(inputs, get().people);
+    const note = input.note?.trim() ? input.note.trim() : null;
+    const shares: IouShare[] = inputs.map((inp, i) => ({
+      id: generateId('iou'),
+      personId: personIds[i],
+      direction: input.direction,
+      sourceTransactionId: null,
+      amountMinor: inp.amountMinor,
+      note,
+      createdAt: now,
+      dueAt: input.dueAt ?? null,
+      settledAt: null,
+      repaymentTransactionId: null,
+    }));
+    await iouShareRepository.addShares({ newPeople, shares });
     await get().refresh();
     return null;
   },

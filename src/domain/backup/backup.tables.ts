@@ -282,6 +282,7 @@ export const BACKUP_TABLES: ReadonlyArray<BackupTableSpec> = [
       amount_minor: 15,
       note: 15,
       created_at: 15,
+      due_at: 17,
       settled_at: 15,
       repayment_transaction_id: 15,
     },

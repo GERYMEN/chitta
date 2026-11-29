@@ -81,7 +81,7 @@ describe('runMigrations versioning', () => {
     // columns from migration 6 + 4 identity columns from migration 9 (R5d) +
     // accounts.credit_limit_minor from migration 11 (R5b) + 3 accounts snapshot
     // columns from migration 14 (R6) + transactions.receipt_path from migration 16 (R11).
-    expect(alterCounts.size).toBe(19);
+    expect(alterCounts.size).toBe(20);
     for (const count of alterCounts.values()) {
       expect(count).toBe(1);
     }
@@ -407,7 +407,19 @@ describe('runMigrations versioning', () => {
     expect(joined).toMatch(/ix_transaction_tags_tag/);
     expect(joined).toMatch(/ALTER TABLE transactions ADD COLUMN receipt_path TEXT/);
     expect(joined).not.toMatch(/\bUPDATE\b|\bDELETE\b|\bDROP\b/);
-    expect(NUMBERED_MIGRATIONS[NUMBERED_MIGRATIONS.length - 1].version).toBe(16);
+  });
+
+  it('R13: migration 17 adds iou_shares.due_at (additive, nullable) and is the last migration', () => {
+    const { NUMBERED_MIGRATIONS } = require('../migrations');
+    const m17 = NUMBERED_MIGRATIONS.find((m: { version: number }) => m.version === 17);
+    expect(m17).toBeDefined();
+    const joined = m17.statements
+      .map((st: string | { sql: string }) => (typeof st === 'string' ? st : st.sql))
+      .join('\n');
+    expect(joined).toMatch(/ALTER TABLE iou_shares ADD COLUMN due_at TEXT/);
+    expect(joined).not.toMatch(/NOT NULL|\bUPDATE\b|\bDELETE\b|\bDROP\b|\bCREATE\b/);
+    expect(joined).not.toMatch(/\bbody\b|\baddress\b|\bsender\b|\bphone\b|\bcontact/i);
+    expect(NUMBERED_MIGRATIONS[NUMBERED_MIGRATIONS.length - 1].version).toBe(17);
   });
 
   it('R11: runs migration 16 exactly once and records it', async () => {

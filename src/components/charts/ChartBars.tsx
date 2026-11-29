@@ -32,6 +32,11 @@ export interface ChartBarsProps {
   formatDetail?: (datum: ChartBarsDatum) => string | null;
   /** Colour of the paired bars. Default: theme primary. */
   secondaryColor?: string;
+  /**
+   * Horizontal only: one-line rows (label · inline bar · value) instead of the
+   * stacked label/bar/detail. Halves row height for long ranked lists.
+   */
+  compact?: boolean;
   testID?: string;
 }
 
@@ -121,13 +126,27 @@ function BarShell({
 function HorizontalBar(props: BarProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { datum, max, formatValue, formatDetail, secondaryColor = c.primary } = props;
+  const { datum, max, formatValue, formatDetail, secondaryColor = c.primary, compact } = props;
   const detail = formatDetail ? formatDetail(datum) : null;
   const fillStyle = { width: widthOf(datum.value, max), backgroundColor: datum.color };
   const secondaryFillStyle =
     datum.secondaryValue !== undefined
       ? { width: widthOf(datum.secondaryValue, max), backgroundColor: secondaryColor }
       : null;
+  if (compact && secondaryFillStyle == null) {
+    // One line: label (fixed) · inline bar (flex) · value.
+    return (
+      <BarShell {...props} style={styles.cRow}>
+        <Text style={styles.cLabel} numberOfLines={1}>
+          {datum.label}
+        </Text>
+        <View style={styles.cTrack}>
+          <View style={[styles.hFill, fillStyle]} />
+        </View>
+        <Text style={styles.cValue}>{formatValue(datum.value)}</Text>
+      </BarShell>
+    );
+  }
   return (
     <BarShell {...props} style={styles.hRow}>
       <View style={styles.hHeader}>
@@ -244,6 +263,30 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
   hDetail: {
     ...typography.labelMd,
     color: c.outline,
+  },
+  cRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 36,
+    paddingVertical: spacing.xs,
+  },
+  cLabel: {
+    ...typography.labelLg,
+    color: c.onSurface,
+    width: '34%',
+  },
+  cTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: radii.full,
+    backgroundColor: c.surfaceContainerHigh,
+    overflow: 'hidden',
+  },
+  cValue: {
+    ...typography.labelLg,
+    color: c.onSurface,
+    fontVariant: ['tabular-nums'],
   },
   vScale: {
     ...typography.labelSm,

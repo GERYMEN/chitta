@@ -178,6 +178,34 @@ describeSql('useIouStore', () => {
     expect(tx('cr-1').linkKind).toBe('iou_repayment');
   });
 
+  it('addGroup splits one amount equally among several people (remainder to the first), with due date', async () => {
+    const err = await useIouStore.getState().addGroup({
+      direction: 'lent',
+      people: [{ personId: null, newName: 'QA G1' }, { personId: null, newName: 'QA G2' }, { personId: null, newName: 'QA G3' }],
+      totalMinor: 1000, // 10.00 split 3 ways -> 334 + 333 + 333
+      note: 'QA group',
+      dueAt: '2026-12-10T00:00:00.000Z',
+    });
+    expect(err).toBeNull();
+    const shares = useIouStore.getState().shares;
+    expect(shares).toHaveLength(3);
+    expect(shares.map(s => s.amountMinor).sort((a, b) => a - b)).toEqual([333, 333, 334]);
+    expect(shares.every(s => s.direction === 'lent' && s.note === 'QA group' && s.dueAt === '2026-12-10T00:00:00.000Z')).toBe(true);
+    expect(useIouStore.getState().people.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('addGroup rejects when a split share would be ₹0 or no people given', async () => {
+    expect(await useIouStore.getState().addGroup({ direction: 'lent', people: [], totalMinor: 1000, note: null })).toBe('no-person');
+    expect(
+      await useIouStore.getState().addGroup({
+        direction: 'lent',
+        people: [{ personId: null, newName: 'A' }, { personId: null, newName: 'B' }],
+        totalMinor: 1,
+        note: null,
+      }),
+    ).toBe('amount-not-positive');
+  });
+
   it('a backup-sized round trip: refresh after "restart" restores people + shares', async () => {
     await useIouStore.getState().splitExpense(tx('exp-1'), names([['QA Person One', 1000]]));
     useIouStore.setState({ people: [], shares: [] });

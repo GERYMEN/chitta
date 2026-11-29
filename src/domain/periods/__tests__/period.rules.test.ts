@@ -1,4 +1,13 @@
-import { DEFAULT_PERIOD, isWithinRange, PERIODS, periodRange } from '../period.rules';
+import {
+  customOverride,
+  DEFAULT_PERIOD,
+  isValidOverride,
+  isWithinRange,
+  monthOverride,
+  overrideRange,
+  PERIODS,
+  periodRange,
+} from '../period.rules';
 import { Period } from '../period.types';
 
 function localDate(
@@ -216,5 +225,41 @@ describe('R4 period membership (isWithinRange)', () => {
   it('an unparseable timestamp is never inside', () => {
     const range = periodRange('1Y', localDate(2026, 10, 20));
     expect(isWithinRange('not-a-date', range)).toBe(false);
+  });
+});
+
+describe('period overrides', () => {
+  const iso = (d: Date) => d.toISOString();
+
+  it('monthOverride spans a whole past month (1st 00:00 → last day 23:59:59.999)', () => {
+    const now = localDate(2026, 11, 15, 10); // 15 Nov 2026
+    const r = overrideRange(monthOverride(2026, 9, now)); // month 9 = October (0-based)
+    expectLocal(r.from, 2026, 10, 1);
+    expect(isWithinRange(iso(localDate(2026, 10, 31, 23, 59, 59, 999)), r)).toBe(true);
+    expect(isWithinRange(iso(localDate(2026, 11, 1, 0, 0, 0)), r)).toBe(false);
+    expect(isWithinRange(iso(localDate(2026, 9, 30, 23, 59)), r)).toBe(false);
+  });
+
+  it('monthOverride for the current month ends at now', () => {
+    const now = localDate(2026, 11, 15, 10);
+    const r = overrideRange(monthOverride(2026, 10, now)); // November (0-based 10)
+    expect(isWithinRange(iso(localDate(2026, 11, 15, 9)), r)).toBe(true);
+    expect(isWithinRange(iso(localDate(2026, 11, 16, 0)), r)).toBe(false);
+  });
+
+  it('customOverride is inclusive from start-of-from to end-of-to', () => {
+    const r = overrideRange(customOverride(localDate(2026, 10, 5), localDate(2026, 10, 20)));
+    expect(isWithinRange(iso(localDate(2026, 10, 5, 0, 0, 0)), r)).toBe(true);
+    expect(isWithinRange(iso(localDate(2026, 10, 20, 23, 59, 59, 999)), r)).toBe(true);
+    expect(isWithinRange(iso(localDate(2026, 10, 21, 0, 0)), r)).toBe(false);
+    expect(isWithinRange(iso(localDate(2026, 10, 4, 23, 59)), r)).toBe(false);
+  });
+
+  it('isValidOverride accepts well-formed, rejects junk / from>to', () => {
+    expect(isValidOverride({ kind: 'month', fromMs: 1, toMs: 2 })).toBe(true);
+    expect(isValidOverride({ kind: 'custom', fromMs: 5, toMs: 2 })).toBe(false);
+    expect(isValidOverride({ kind: 'nope', fromMs: 1, toMs: 2 })).toBe(false);
+    expect(isValidOverride(null)).toBe(false);
+    expect(isValidOverride({ kind: 'month', fromMs: '1', toMs: 2 })).toBe(false);
   });
 });

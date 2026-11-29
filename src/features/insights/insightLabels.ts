@@ -1,4 +1,4 @@
-import { Period } from '../../domain/periods/period.types';
+import { Period, PeriodOverride } from '../../domain/periods/period.types';
 import {
   CategoryBreakdownRow,
   MerchantHistory,
@@ -48,6 +48,23 @@ export function formatDayMonthYear(date: Date): string {
 /** "October 2026", local time (Home date line). */
 export function formatMonthYear(date: Date): string {
   return `${MONTH_LONG[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+/** "Oct 2026" — short month + year (the Month override chip / caption). */
+export function formatShortMonthYear(date: Date): string {
+  return `${MONTH_SHORT[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+/** Caption for an active range override: "Oct 2026" or "1 Oct – 15 Oct 2026". */
+export function overrideLabel(override: PeriodOverride): string {
+  const from = new Date(override.fromMs);
+  const to = new Date(override.toMs);
+  if (override.kind === 'month') return formatShortMonthYear(from);
+  const sameYear = from.getFullYear() === to.getFullYear();
+  const left = sameYear
+    ? `${from.getDate()} ${MONTH_SHORT[from.getMonth()]}`
+    : formatDayMonthYear(from);
+  return `${left} – ${formatDayMonthYear(to)}`;
 }
 
 /** Partial-data notice under the selector (source: earliest approved row). */

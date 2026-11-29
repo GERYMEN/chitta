@@ -27,7 +27,7 @@ export const lightColors = {
   surfaceTint: '#006e14',
   primary: '#006e14',
   onPrimary: '#ffffff',
-  primaryContainer: '#00d632',
+  primaryContainer: '#65df46',
   onPrimaryContainer: '#00560e',
   inversePrimary: '#2ae540',
 
@@ -120,7 +120,7 @@ export const darkColors: ColorTokens = {
   surfaceTint: '#2ae540',
   primary: '#2ae540',
   onPrimary: '#003907',
-  primaryContainer: '#00d632',
+  primaryContainer: '#65df46',
   onPrimaryContainer: '#00560e',
   inversePrimary: '#006e14',
 
@@ -215,4 +215,25 @@ export function chartSeriesColorsFor(c: ColorTokens): ReadonlyArray<string> {
 
 export function chartOtherColorFor(c: ColorTokens): string {
   return c.outlineVariant;
+}
+
+/**
+ * Per-person avatar identity colors (DESIGN.md "Vibrant Pulse" — emerald /
+ * purple / blue / pink / amber / teal), independent of light/dark so a person
+ * keeps the same colour. Light pastel fill + readable dark-tone initials.
+ */
+export const avatarColors: ReadonlyArray<{ bg: string; fg: string }> = [
+  { bg: '#DCFCE7', fg: '#047857' },
+  { bg: '#EDE9FE', fg: '#6D28D9' },
+  { bg: '#DBEAFE', fg: '#1D4ED8' },
+  { bg: '#FCE7F3', fg: '#BE185D' },
+  { bg: '#FEF3C7', fg: '#B45309' },
+  { bg: '#CCFBF1', fg: '#0F766E' },
+];
+
+/** Stable avatar colour for a name (masked names all share one — fine). */
+export function avatarColorFor(name: string): { bg: string; fg: string } {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 1000000007;
+  return avatarColors[h % avatarColors.length];
 }

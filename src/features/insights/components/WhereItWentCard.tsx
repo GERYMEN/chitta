@@ -13,6 +13,8 @@ export interface WhereItWentCardProps {
   rows: ReadonlyArray<CategorySpend>;
   categories: ReadonlyArray<Category>;
   period: Period;
+  /** Overrides the preset caption (e.g. the month / custom range label). */
+  caption?: string;
   onPressCategory: (categoryId: string) => void;
   /** "See all ›" — and the folded "Other" row — open the Insights screen. */
   onSeeAll: () => void;
@@ -29,6 +31,7 @@ export function WhereItWentCard({
   rows,
   categories,
   period,
+  caption,
   onPressCategory,
   onSeeAll,
 }: WhereItWentCardProps) {
@@ -39,7 +42,7 @@ export function WhereItWentCard({
       <View style={styles.header}>
         <View style={styles.titleWrap}>
           <Text style={styles.title}>Where it went</Text>
-          <Text style={styles.caption}>{PERIOD_CAPTION[period]}</Text>
+          <Text style={styles.caption}>{caption ?? PERIOD_CAPTION[period]}</Text>
         </View>
         <Pressable
           onPress={onSeeAll}

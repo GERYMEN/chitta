@@ -23,6 +23,7 @@ export function rowToShare(row: SqlRow): IouShare {
     amountMinor: asNumber(row.amount_minor),
     note: asNullableString(row.note),
     createdAt: asString(row.created_at),
+    dueAt: asNullableString(row.due_at),
     settledAt: asNullableString(row.settled_at),
     repaymentTransactionId: asNullableString(row.repayment_transaction_id),
   };
@@ -30,7 +31,7 @@ export function rowToShare(row: SqlRow): IouShare {
 
 const INSERT =
   `INSERT INTO iou_shares (id, person_id, direction, source_transaction_id, amount_minor, note,
-     created_at, settled_at, repayment_transaction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+     created_at, due_at, settled_at, repayment_transaction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 async function insertShareTx(tx: SqlExecutor, share: IouShare): Promise<void> {
   await tx.execute(INSERT, [
@@ -41,6 +42,7 @@ async function insertShareTx(tx: SqlExecutor, share: IouShare): Promise<void> {
     share.amountMinor,
     share.note,
     share.createdAt,
+    share.dueAt,
     share.settledAt,
     share.repaymentTransactionId,
   ]);

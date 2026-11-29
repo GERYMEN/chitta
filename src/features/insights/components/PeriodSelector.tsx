@@ -2,13 +2,17 @@ import React from 'react';
 import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Chip } from '../../../shared/ui';
 import { spacing } from '../../../theme';
-import { Period } from '../../../domain/periods/period.types';
+import { Period, PeriodOverride } from '../../../domain/periods/period.types';
 import { PERIODS } from '../../../domain/periods/period.rules';
-import { periodChipA11yLabel } from '../insightLabels';
+import { overrideLabel, periodChipA11yLabel } from '../insightLabels';
 
 export interface PeriodSelectorProps {
   value: Period;
   onChange: (period: Period) => void;
+  /** Active month/custom override (null = a preset is selected). */
+  override?: PeriodOverride | null;
+  /** When set, a trailing "Custom" chip appears; tapping it runs this. */
+  onCustomPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -18,11 +22,12 @@ export interface PeriodSelectorProps {
  * pill, and the selected chip announces "selected" (same pattern as the
  * Transactions filter chips). Stateless: the value lives in the store.
  */
-export function PeriodSelector({ value, onChange, style }: PeriodSelectorProps) {
+export function PeriodSelector({ value, onChange, override = null, onCustomPress, style }: PeriodSelectorProps) {
+  const hasOverride = override != null;
   return (
     <View style={[styles.row, style]} testID="period-selector">
       {PERIODS.map(period => {
-        const selected = period === value;
+        const selected = !hasOverride && period === value;
         return (
           <Pressable
             key={period}
@@ -36,6 +41,17 @@ export function PeriodSelector({ value, onChange, style }: PeriodSelectorProps) 
           </Pressable>
         );
       })}
+      {onCustomPress ? (
+        <Pressable
+          onPress={onCustomPress}
+          accessibilityRole="button"
+          accessibilityState={{ selected: hasOverride }}
+          accessibilityLabel={hasOverride ? `Custom range, ${overrideLabel(override!)}` : 'Custom date range'}
+          testID="period-chip-custom"
+          style={({ pressed }) => [styles.target, pressed && styles.pressed]}>
+          <Chip label={hasOverride ? overrideLabel(override!) : 'Custom'} tone={hasOverride ? 'active' : 'neutral'} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

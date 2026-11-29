@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -21,12 +21,14 @@ import { RootStackParamList } from '../../../app/navigation/routes';
 import { PeriodSelector } from '../components/PeriodSelector';
 import { PeriodNotices } from '../components/PeriodNotices';
 import { CategoryBars } from '../components/CategoryBars';
+import { PeriodRangeSheet } from '../components/PeriodRangeSheet';
 import { useSelectedPeriod, usePeriodNotices } from '../hooks/usePeriod';
 import {
   monthBarA11yLabel,
   monthBarLabel,
   monthDetailTitle,
   noSpendingLabel,
+  overrideLabel,
   PARTIAL_MONTH_FOOTNOTE,
   PERIOD_CAPTION,
   trendCaption,
@@ -51,8 +53,10 @@ export function InsightsScreen() {
   useRedacted(); // R4c: totals + chart labels masked in the feedback screenshot
   const transactions = useTransactionsStore(state => state.transactions);
   const categories = useTransactionsStore(state => state.categories);
-  const { period, setPeriod, now, range } = useSelectedPeriod();
+  const { period, setPeriod, override, setOverride, now, range } = useSelectedPeriod();
   const { earliestApprovedAt, pendingCount } = usePeriodNotices(range);
+  const [rangeSheet, setRangeSheet] = useState(false);
+  const rangeCaption = override ? overrideLabel(override) : PERIOD_CAPTION[period];
 
   const totals = useMemo(() => periodTotals(transactions, range), [transactions, range]);
   // Every category: the "top N" limit is the whole list.
@@ -62,6 +66,9 @@ export function InsightsScreen() {
   }, [transactions, range]);
   const trendWindow = useMemo(() => trendRange(period, now), [period, now]);
   const trend = useMemo(() => monthlyTrend(transactions, trendWindow), [transactions, trendWindow]);
+  const [showAllCats, setShowAllCats] = useState(false);
+  const CATEGORY_PREVIEW = 6;
+  const visibleCategories = showAllCats ? allCategories : allCategories.slice(0, CATEGORY_PREVIEW);
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
   const selectedMonth: MonthBucket | null =
     trend.find(bucket => bucket.monthKey === selectedMonthKey) ?? trend[trend.length - 1] ?? null;
@@ -93,7 +100,12 @@ export function InsightsScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.periodBlock}>
-          <PeriodSelector value={period} onChange={setPeriod} />
+          <PeriodSelector
+            value={period}
+            onChange={setPeriod}
+            override={override}
+            onCustomPress={() => setRangeSheet(true)}
+          />
           <PeriodNotices
             range={range}
             earliestApprovedAt={earliestApprovedAt}
@@ -102,7 +114,7 @@ export function InsightsScreen() {
         </View>
 
         <Card style={styles.totalsCard} testID="insights-totals">
-          <Text style={styles.cardCaption}>{PERIOD_CAPTION[period]}</Text>
+          <Text style={styles.cardCaption}>{rangeCaption}</Text>
           <View style={styles.totalsRow}>
             <Total label="INCOME" value={formatRupeesFromMinor(totals.incomeMinor)} color={c.primary} />
             <View style={styles.divider} />
@@ -123,14 +135,30 @@ export function InsightsScreen() {
               {noSpendingLabel(period)}
             </Text>
           ) : (
-            <CategoryBars
-              rows={allCategories}
-              categories={categories}
-              onPressRow={row => {
-                if (row.categoryId !== null) openCategory(row.categoryId);
-              }}
-              testID="insights-category-bars"
-            />
+            <>
+              <CategoryBars
+                rows={visibleCategories}
+                categories={categories}
+                compact
+                onPressRow={row => {
+                  if (row.categoryId !== null) openCategory(row.categoryId);
+                }}
+                testID="insights-category-bars"
+              />
+              {allCategories.length > CATEGORY_PREVIEW ? (
+                <Pressable
+                  onPress={() => setShowAllCats(v => !v)}
+                  accessibilityRole="button"
+                  testID="insights-categories-toggle"
+                  style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
+                  <Text style={styles.toggleText}>
+                    {showAllCats
+                      ? 'Show less'
+                      : `Show all ${allCategories.length} categories`}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </>
           )}
         </Card>
 
@@ -166,6 +194,14 @@ export function InsightsScreen() {
           {hasPartialMonth ? <Text style={styles.footnote}>{PARTIAL_MONTH_FOOTNOTE}</Text> : null}
         </Card>
       </ScrollView>
+      <PeriodRangeSheet
+        visible={rangeSheet}
+        onClose={() => setRangeSheet(false)}
+        now={now}
+        override={override}
+        onApply={setOverride}
+        onClear={() => setOverride(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -256,6 +292,19 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
   empty: {
     ...typography.bodyMd,
     color: c.outline,
+  },
+  toggle: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: spacing.xs,
+  },
+  toggleText: {
+    ...typography.labelLg,
+    color: c.primary,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   legend: {
     flexDirection: 'row',

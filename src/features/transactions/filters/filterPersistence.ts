@@ -1,6 +1,6 @@
 import { settingsRepository } from '../../../data/repositories/settings.repository';
-import { DEFAULT_PERIOD, PERIODS } from '../../../domain/periods/period.rules';
-import { Period } from '../../../domain/periods/period.types';
+import { DEFAULT_PERIOD, isValidOverride, PERIODS } from '../../../domain/periods/period.rules';
+import { Period, PeriodOverride } from '../../../domain/periods/period.types';
 import { isAutoTag } from '../../../domain/tags/tag.rules';
 import { DEFAULT_TRANSACTION_FILTERS, TransactionFilters, TypeFilter } from './transactionFilters';
 
@@ -19,10 +19,16 @@ const TYPES: ReadonlyArray<TypeFilter> = ['all', 'expense', 'income', 'transfer'
 export interface PersistedFilters {
   filters: TransactionFilters;
   period: Period;
+  /** Month / custom range override (null = using the preset). */
+  override: PeriodOverride | null;
 }
 
 /** The persisted subset only — never the query or the merchant chip. */
-export function serializeFilters(filters: TransactionFilters, period: Period): string {
+export function serializeFilters(
+  filters: TransactionFilters,
+  period: Period,
+  override: PeriodOverride | null = null,
+): string {
   return JSON.stringify({
     v: 1,
     type: filters.type,
@@ -31,6 +37,7 @@ export function serializeFilters(filters: TransactionFilters, period: Period): s
     tagKey: filters.tagKey,
     tagLabel: filters.tagLabel,
     period,
+    override,
   });
 }
 
@@ -72,17 +79,26 @@ export function parsePersistedFilters(
   const tagLabel =
     tagKey !== null && typeof value.tagLabel === 'string' ? value.tagLabel : tagKey;
   const period = PERIODS.includes(value.period as Period) ? (value.period as Period) : DEFAULT_PERIOD;
-  return { filters: { ...DEFAULT_TRANSACTION_FILTERS, type, accountId, categoryId, tagKey, tagLabel }, period };
+  const override = isValidOverride(value.override) ? value.override : null;
+  return {
+    filters: { ...DEFAULT_TRANSACTION_FILTERS, type, accountId, categoryId, tagKey, tagLabel },
+    period,
+    override,
+  };
 }
 
 let lastWritten: string | null = null;
 let pending: Promise<void> = Promise.resolve();
 
 /** Save the filters (skips when the persisted subset did not change). Never throws. */
-export function persistFilters(filters: TransactionFilters, period: Period): void {
-  const raw = serializeFilters(filters, period);
+export function persistFilters(
+  filters: TransactionFilters,
+  period: Period,
+  override: PeriodOverride | null = null,
+): void {
+  const raw = serializeFilters(filters, period, override);
   // Nothing stored yet == the defaults: an unchanged default writes nothing.
-  if (raw === (lastWritten ?? serializeFilters(DEFAULT_TRANSACTION_FILTERS, DEFAULT_PERIOD))) return;
+  if (raw === (lastWritten ?? serializeFilters(DEFAULT_TRANSACTION_FILTERS, DEFAULT_PERIOD, null))) return;
   lastWritten = raw;
   pending = pending
     .then(() => settingsRepository.setValue(FILTERS_SETTING_KEY, raw))

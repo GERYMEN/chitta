@@ -7,7 +7,7 @@ const t = (id: string, patch: Partial<Transaction>): Transaction =>
   ({ id, type: 'income', status: 'approved', amountMinor: 100, occurredAt: '2026-10-01T00:00:00.000Z', merchantName: `QA-${id}`, linkKind: null, linkedTransactionId: null, transferAccountId: null, ...patch }) as Transaction;
 const share = (patch: Partial<IouShare>): IouShare => ({
   id: 's', personId: 'p', direction: 'lent', sourceTransactionId: null, amountMinor: 500, note: null,
-  createdAt: 'x', settledAt: null, repaymentTransactionId: null, ...patch,
+  createdAt: 'x', dueAt: null, settledAt: null, repaymentTransactionId: null, ...patch,
 });
 
 describe('repaymentCandidates', () => {

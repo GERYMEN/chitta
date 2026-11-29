@@ -10,7 +10,7 @@ import { radii, spacing, typography, useColors, ColorTokens } from '../../../the
 import { RootStackParamList } from '../../../app/navigation/routes';
 import { redactText, useRedacted } from '../../../shared/privacy/redaction';
 import { useNow } from '../../../shared/hooks/useNow';
-import { activeShares, personNet, totals } from '../../../domain/iou/iou.rules';
+import { activeShares, daysUntilDue, dueLabel, isSettled, personNet, totals } from '../../../domain/iou/iou.rules';
 import { formatRupeesFromMinor } from '../../../shared/utils/currency';
 import { useIouStore } from '../state/iouStore';
 import { ManualIouSheet } from '../components/ManualIouSheet';
@@ -24,6 +24,7 @@ interface PersonRow {
   name: string;
   net: number;
   openCount: number;
+  dueBadge: { label: string; overdue: boolean } | null;
 }
 
 function openCountLabel(n: number): string {
@@ -63,11 +64,24 @@ export function PeopleScreen() {
       .filter(person => active.some(s => s.personId === person.id))
       .map(person => {
         const mine = shares.filter(s => s.personId === person.id);
+        const open = mine.filter(s => !isSettled(s));
+        // Soonest due among open shares: overdue (most negative) first.
+        let soonest: number | null = null;
+        let soonestAt: string | null = null;
+        for (const s of open) {
+          const d = daysUntilDue(s.dueAt, now);
+          if (d != null && (soonest == null || d < soonest)) {
+            soonest = d;
+            soonestAt = s.dueAt;
+          }
+        }
+        const label = dueLabel(soonestAt, now);
         return {
           id: person.id,
           name: person.name,
           net: personNet(mine),
           openCount: active.filter(s => s.personId === person.id).length,
+          dueBadge: label ? { label, overdue: (soonest ?? 0) < 0 } : null,
         };
       });
   }, [people, shares, now]);
@@ -231,6 +245,7 @@ export function PeopleScreen() {
                 displayName={redactText(r.name)}
                 netMinor={r.net}
                 subtitle={openCountLabel(r.openCount)}
+                dueBadge={r.dueBadge}
                 onPress={() => openPerson(r.id)}
                 testID="people-row"
               />
@@ -252,6 +267,7 @@ export function PeopleScreen() {
                 displayName={redactText(r.name)}
                 netMinor={r.net}
                 subtitle={openCountLabel(r.openCount)}
+                dueBadge={r.dueBadge}
                 onPress={() => openPerson(r.id)}
                 testID="people-row"
               />

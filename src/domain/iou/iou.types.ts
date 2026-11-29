@@ -23,6 +23,8 @@ export interface IouShare {
   amountMinor: number;
   note: string | null;
   createdAt: string;
+  /** Optional due date (ISO). null = no due date. Drives overdue badges. */
+  dueAt: string | null;
   /** null = unsettled. */
   settledAt: string | null;
   /** The credit (lent) / expense (borrowed) linked as the repayment, if any. */

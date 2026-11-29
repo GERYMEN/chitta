@@ -400,6 +400,13 @@ export const NUMBERED_MIGRATIONS: NumberedMigration[] = [
       'ALTER TABLE transactions ADD COLUMN receipt_path TEXT',
     ],
   },
+  {
+    // R13: optional due date on an IOU share (overdue badges, group splits).
+    // Additive, nullable (ISO date string). An older backup without the column
+    // restores due_at = NULL. No SMS / contact data.
+    version: 17,
+    statements: ['ALTER TABLE iou_shares ADD COLUMN due_at TEXT'],
+  },
 ];
 
 async function isApplied(database: DB, version: number): Promise<boolean> {

@@ -44,7 +44,7 @@ import { PeriodSelector } from '../../insights/components/PeriodSelector';
 import { PeriodNotices } from '../../insights/components/PeriodNotices';
 import { WhereItWentCard } from '../../insights/components/WhereItWentCard';
 import { useSelectedPeriod, usePeriodNotices } from '../../insights/hooks/usePeriod';
-import { formatMonthYear, PERIOD_CAPTION } from '../../insights/insightLabels';
+import { formatMonthYear, overrideLabel, PERIOD_CAPTION } from '../../insights/insightLabels';
 import { useRedacted } from '../../../shared/privacy/redaction';
 import { registerTourScroller, useTourTarget } from '../../tour/tourTargets';
 import { replayTour } from '../../tour/tourStore';
@@ -121,7 +121,7 @@ export function HomeScreen() {
 
   // R4: the selected period (shared with Transactions) + this screen's
   // injected now (device clock, refreshed on focus).
-  const { period, setPeriod, now, range } = useSelectedPeriod();
+  const { period, setPeriod, override, now, range } = useSelectedPeriod();
   // R5j (G9): "Last read N days ago" — only when no read completed for > 3 days.
   const lastReadAt = useSmsReaderStore(state => state.lastReadAt);
   const smsLastSyncedAt = useTransactionsStore(state => state.smsLastSyncedAt);
@@ -310,7 +310,12 @@ export function HomeScreen() {
       />
 
       <View ref={periodTargetRef} collapsable={false} style={styles.periodBlock}>
-        <PeriodSelector value={period} onChange={setPeriod} />
+        <PeriodSelector
+          value={period}
+          onChange={setPeriod}
+          override={override}
+          onCustomPress={() => navigation.navigate('Insights')}
+        />
         <PeriodNotices
           range={range}
           earliestApprovedAt={earliestApprovedAt}
@@ -386,6 +391,7 @@ export function HomeScreen() {
         rows={breakdown}
         categories={categories}
         period={period}
+        caption={override ? overrideLabel(override) : undefined}
         onPressCategory={openCategory}
         onSeeAll={() => navigation.navigate('Insights')}
       />

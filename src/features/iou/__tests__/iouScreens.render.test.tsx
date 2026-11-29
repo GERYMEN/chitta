@@ -38,6 +38,7 @@ const share = (id: string, patch: Partial<IouShare> = {}): IouShare => ({
   amountMinor: 75000,
   note: null,
   createdAt: daysAgo(40),
+  dueAt: null,
   settledAt: null,
   repaymentTransactionId: null,
   ...patch,

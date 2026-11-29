@@ -326,8 +326,7 @@ describeSql('backup repository (real SQLite)', () => {
   });
 
   it('N-1 → N specifically (R11): a v15 backup has no tags / transaction_tags / receipt_path; they restore empty, other tables intact', async () => {
-    const version = CURRENT_SCHEMA_VERSION - 1;
-    expect(version).toBe(15);
+    const version = 15;
     const tables = rowsAt(version);
     expect(tables.tags).toBeUndefined();
     expect(tables.transaction_tags).toBeUndefined();
@@ -343,6 +342,21 @@ describeSql('backup repository (real SQLite)', () => {
     expect(target.rows('tags')).toEqual([]);
     expect(target.rows('transaction_tags')).toEqual([]);
     expect(target.rows('people')).toEqual(FULL_BACKUP_ROWS.people);
+  });
+
+  it('N-1 → N specifically (R13): a v16 backup has no iou_shares.due_at; it restores null, other columns intact', async () => {
+    const version = 16;
+    const tables = rowsAt(version);
+    expect(Object.keys(tables.iou_shares[0])).not.toContain('due_at');
+    const payload = parseBackupJson(
+      JSON.stringify({ format: 1, app: APP, schemaVersion: version, createdAt: NOW.toISOString(), tables }),
+      CURRENT_SCHEMA_VERSION,
+    );
+    const target = freshDb();
+    await restoreInto(target, payload);
+    const shares = target.rows('iou_shares') as Array<Record<string, unknown>>;
+    expect(shares).toHaveLength(FULL_BACKUP_ROWS.iou_shares.length);
+    expect(shares.every(r => r.due_at === null)).toBe(true);
   });
 
   it('R11: a current backup carries tags + transaction_tags + receipt_path exactly', async () => {

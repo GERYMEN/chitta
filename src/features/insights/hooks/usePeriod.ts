@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { useNow } from '../../../shared/hooks/useNow';
-import { Period, PeriodRange } from '../../../domain/periods/period.types';
-import { periodRange } from '../../../domain/periods/period.rules';
+import { Period, PeriodOverride, PeriodRange } from '../../../domain/periods/period.types';
+import { overrideRange, periodRange } from '../../../domain/periods/period.rules';
 import {
   earliestApprovedAt,
   pendingInRangeCount,
@@ -11,6 +11,9 @@ import {
 export interface SelectedPeriod {
   period: Period;
   setPeriod: (period: Period) => void;
+  /** Month / custom range override (null = using the preset). */
+  override: PeriodOverride | null;
+  setOverride: (override: PeriodOverride | null) => void;
   /** The screen's injected now (device clock; see useNow). */
   now: Date;
   range: PeriodRange;
@@ -25,9 +28,14 @@ export function useSelectedPeriod(): SelectedPeriod {
   const transactions = useTransactionsStore(state => state.transactions);
   const period = useTransactionsStore(state => state.selectedPeriod);
   const setPeriod = useTransactionsStore(state => state.setSelectedPeriod);
+  const override = useTransactionsStore(state => state.periodOverride);
+  const setOverride = useTransactionsStore(state => state.setPeriodOverride);
   const now = useNow(transactions);
-  const range = useMemo(() => periodRange(period, now), [period, now]);
-  return { period, setPeriod, now, range };
+  const range = useMemo(
+    () => (override ? overrideRange(override) : periodRange(period, now)),
+    [override, period, now],
+  );
+  return { period, setPeriod, override, setOverride, now, range };
 }
 
 /** R4: inputs of PeriodNotices, memoised on the rows (and the range). */

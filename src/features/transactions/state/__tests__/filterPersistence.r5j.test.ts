@@ -68,7 +68,17 @@ describe('serialize / parse', () => {
     expect(parsed).toEqual({
       filters: { ...DEFAULT_TRANSACTION_FILTERS, type: 'expense', accountId: 'acc-a', categoryId: 'cat-food' },
       period: '3M',
+      override: null,
     });
+  });
+
+  it('round-trips a month / custom range override; drops an invalid one', () => {
+    const o = { kind: 'month' as const, fromMs: 1000, toMs: 2000 };
+    const raw = serializeFilters(DEFAULT_TRANSACTION_FILTERS, '1M', o);
+    expect(parsePersistedFilters(raw, { accountIds: [], categoryIds: [] })?.override).toEqual(o);
+    // from > to is rejected → override null (preset used)
+    const bad = serializeFilters(DEFAULT_TRANSACTION_FILTERS, '1M', { kind: 'custom', fromMs: 9, toMs: 1 });
+    expect(parsePersistedFilters(bad, { accountIds: [], categoryIds: [] })?.override).toBeNull();
   });
 
   it('garbage, unknown enums and vanished ids fall back to defaults', () => {
@@ -78,6 +88,7 @@ describe('serialize / parse', () => {
     expect(parsePersistedFilters('{"v":1,"type":"nope","period":"7Y","accountId":"gone","categoryId":"gone"}', known)).toEqual({
       filters: DEFAULT_TRANSACTION_FILTERS,
       period: DEFAULT_PERIOD,
+      override: null,
     });
   });
 });
