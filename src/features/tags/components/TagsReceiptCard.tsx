@@ -146,11 +146,18 @@ export function TagsReceiptCard({ transaction }: { transaction: Transaction }) {
               The receipt file is not on this phone (receipt images are not part of backups).
             </Text>
             <View style={styles.actions}>
-              <Button label="Attach again" variant="ghost" onPress={onAttach} loading={busy} />
+              <Button
+                label="Attach again"
+                variant="ghost"
+                onPress={onAttach}
+                loading={busy}
+                style={styles.action}
+              />
               <Button
                 label="Clear"
                 variant="ghost"
                 onPress={() => removeReceiptWithUndo(transaction.id, receiptPath)}
+                style={styles.action}
               />
             </View>
           </View>
@@ -164,12 +171,19 @@ export function TagsReceiptCard({ transaction }: { transaction: Transaction }) {
               <Image source={{ uri }} style={styles.thumb} resizeMode="cover" />
             </Pressable>
             <View style={styles.actions}>
-              <Button label="Replace" variant="ghost" onPress={onAttach} loading={busy} />
+              <Button
+                label="Replace"
+                variant="ghost"
+                onPress={onAttach}
+                loading={busy}
+                style={styles.action}
+              />
               <Button
                 label="Remove receipt"
                 variant="destructive"
                 onPress={() => removeReceiptWithUndo(transaction.id, receiptPath)}
                 testID="detail-remove-receipt"
+                style={styles.action}
               />
             </View>
           </View>
@@ -220,6 +234,7 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, alignItems: 'center' },
   note: { ...typography.bodyMd, color: c.onSurfaceVariant },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  action: { flex: 1 },
   thumb: { width: 120, height: 120, borderRadius: radii.md, backgroundColor: c.surfaceContainerLowest },
   sheetTitle: { ...typography.headlineSm, color: c.onSurface, marginBottom: spacing.sm },
   sheetHeading: { ...typography.labelMd, color: c.onSurfaceVariant, marginVertical: spacing.sm },

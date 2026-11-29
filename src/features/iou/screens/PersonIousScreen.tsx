@@ -1,21 +1,23 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Button, Card, showDialog, showSnackbar } from '../../../shared/ui';
+import { Button, showDialog, showSnackbar } from '../../../shared/ui';
+import { Icon } from '../../../shared/icons';
 import { HeaderBackButton, HeaderSpacer } from '../../../shared/ui/HeaderBackButton';
-import { spacing, typography, useColors, ColorTokens } from '../../../theme';
+import { radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
 import { RootStackParamList } from '../../../app/navigation/routes';
 import { redactText, useRedacted } from '../../../shared/privacy/redaction';
 import { useNow } from '../../../shared/hooks/useNow';
 import { formatRupeesFromMinor } from '../../../shared/utils/currency';
-import { activeShares, directionLabel, isSettled, personNet } from '../../../domain/iou/iou.rules';
+import { activeShares, isSettled, personNet } from '../../../domain/iou/iou.rules';
 import { IouShare } from '../../../domain/iou/iou.types';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { SettleError, useIouStore } from '../state/iouStore';
-import { netLabel } from '../iouLabels';
 import { RepaymentSheet } from '../components/RepaymentSheet';
+import { ManualIouSheet } from '../components/ManualIouSheet';
+import { initialsOf } from '../components/PersonBalanceCard';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -24,10 +26,22 @@ const SETTLE_ERROR_TEXT: Record<SettleError, string> = {
   'not-linkable': 'That transaction cannot be linked (it is already linked or not approved).',
 };
 
+function fmtDay(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getDate()} ${d.toLocaleDateString('en-IN', { month: 'short' })} ${d.getFullYear()}`;
+}
+function fmtMonthYear(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.toLocaleDateString('en-IN', { month: 'short' })} ${d.getFullYear()}`;
+}
+
 /**
- * R10 (D-f): one person's shares. Settled shares older than 30 days are hidden
- * behind "Show settled". "Record repayment" / "Mark paid" settles in full
- * (optionally linking a transaction) with a 5 s Undo.
+ * R10 (D-f): one person's shares, styled to DESIGN.md "Vibrant Pulse". A contact
+ * + net card (with lent / borrowed / last-settled sub-metrics), the active
+ * splits as action cards (Mark paid / Delete, 5 s Undo), and a settlement
+ * history that reveals old settled entries behind "Show settled".
  */
 export function PersonIousScreen() {
   const c = useColors();
@@ -47,6 +61,7 @@ export function PersonIousScreen() {
   const now = useNow(allShares.length);
   const [showSettled, setShowSettled] = useState(false);
   const [repaying, setRepaying] = useState<IouShare | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,9 +70,28 @@ export function PersonIousScreen() {
   );
 
   const mine = useMemo(() => allShares.filter(s => s.personId === personId), [allShares, personId]);
-  const visible = useMemo(() => (showSettled ? mine : activeShares(mine, now)), [mine, showSettled, now]);
-  const hiddenCount = mine.length - activeShares(mine, now).length;
   const net = personNet(mine);
+  const openShares = useMemo(() => mine.filter(s => !isSettled(s)), [mine]);
+  const recentSettled = useMemo(() => activeShares(mine, now).filter(isSettled), [mine, now]);
+  const allSettled = useMemo(() => mine.filter(isSettled), [mine]);
+  const shownSettled = showSettled ? allSettled : recentSettled;
+  const hiddenCount = allSettled.length - recentSettled.length;
+
+  const metrics = useMemo(() => {
+    let lent = 0;
+    let borrowed = 0;
+    let lastSettledAt: string | null = null;
+    for (const s of mine) {
+      if (s.direction === 'lent') lent += s.amountMinor;
+      else borrowed += s.amountMinor;
+      if (s.settledAt && (lastSettledAt == null || s.settledAt > lastSettledAt)) lastSettledAt = s.settledAt;
+    }
+    return { lent, borrowed, lastSettledAt };
+  }, [mine]);
+
+  const owedPositive = net >= 0;
+  const tag = net === 0 ? 'Settled up' : owedPositive ? 'Owes you' : 'You owe';
+  const displayName = person ? redactText(person.name) : 'Person';
 
   async function onSettle(share: IouShare, transactionId: string | null) {
     const result = await settle(share, transactionId);
@@ -100,71 +134,288 @@ export function PersonIousScreen() {
     });
   }
 
+  function shareTitle(share: IouShare): string {
+    const source = share.sourceTransactionId
+      ? transactions.find(t => t.id === share.sourceTransactionId)
+      : undefined;
+    if (source) return redactText(source.merchantName);
+    if (share.note) return redactText(share.note);
+    return share.direction === 'lent' ? 'You lent' : 'You borrowed';
+  }
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <HeaderBackButton onPress={() => navigation.goBack()} />
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {person ? redactText(person.name) : 'Person'}
-        </Text>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {displayName}
+          </Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {openShares.length} open{person ? ` · since ${fmtMonthYear(person.createdAt)}` : ''}
+          </Text>
+        </View>
         <HeaderSpacer />
       </View>
+
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.net} testID="person-net">
-          {netLabel(net)}
-        </Text>
-        {visible.length === 0 ? <Text style={styles.empty}>Nothing here.</Text> : null}
-        {visible.map(share => {
-          const source = share.sourceTransactionId
-            ? transactions.find(t => t.id === share.sourceTransactionId)
-            : undefined;
-          const settled = isSettled(share);
-          return (
-            <Card key={share.id} testID="person-share">
-              <Text style={styles.line}>
-                {directionLabel(share.direction)} {formatRupeesFromMinor(share.amountMinor)}
+        {/* Contact + net card */}
+        <View style={styles.card}>
+          <View style={styles.contactRow}>
+            <View style={[styles.avatar, owedPositive ? styles.avatarOwed : styles.avatarOwe]}>
+              <Text style={[styles.avatarText, owedPositive ? styles.getText : styles.oweText]}>
+                {initialsOf(displayName)}
               </Text>
-              {source ? <Text style={styles.meta}>For {redactText(source.merchantName)}</Text> : null}
-              {share.note ? <Text style={styles.meta}>{redactText(share.note)}</Text> : null}
-              <Text style={styles.meta}>
-                {settled ? `Settled ${share.settledAt?.slice(0, 10)}` : 'Not settled'}
+            </View>
+            <View style={styles.contactText}>
+              <Text style={styles.contactName} numberOfLines={1}>
+                {displayName}
               </Text>
-              <View style={styles.actions}>
-                {!settled ? (
+              <View style={[styles.tag, owedPositive ? styles.getBadge : styles.oweBadge]}>
+                <View style={[styles.dot, owedPositive ? styles.getDot : styles.oweDot]} />
+                <Text style={[styles.tagText, owedPositive ? styles.getText : styles.oweText]}>{tag}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Net banner */}
+          <View style={styles.banner}>
+            <View style={styles.bannerTop}>
+              <View style={styles.bannerLabelRow}>
+                <Icon
+                  name={owedPositive ? 'arrow-bottom-left' : 'arrow-top-right'}
+                  size={16}
+                  color={owedPositive ? c.approvedFg : c.failedFg}
+                />
+                <Text style={styles.bannerLabel}>TOTAL NET OUTSTANDING</Text>
+              </View>
+            </View>
+            <Text style={[styles.bannerValue, owedPositive ? styles.getText : styles.oweText]} testID="person-net">
+              {net === 0 ? formatRupeesFromMinor(0) : `${owedPositive ? '+' : '-'}${formatRupeesFromMinor(Math.abs(net))}`}
+            </Text>
+            <View style={styles.metrics}>
+              <View style={styles.metric}>
+                <Text style={styles.metricLabel}>Lent</Text>
+                <Text style={styles.metricValue} numberOfLines={1}>
+                  {formatRupeesFromMinor(metrics.lent)}
+                </Text>
+              </View>
+              <View style={styles.metric}>
+                <Text style={styles.metricLabel}>Borrowed</Text>
+                <Text style={styles.metricValue} numberOfLines={1}>
+                  {formatRupeesFromMinor(metrics.borrowed)}
+                </Text>
+              </View>
+              <View style={styles.metric}>
+                <Text style={styles.metricLabel}>Last settled</Text>
+                <Text style={styles.metricValue} numberOfLines={1}>
+                  {metrics.lastSettledAt ? fmtDay(metrics.lastSettledAt) : '—'}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <Button
+            label="Add split"
+            variant="brand"
+            onPress={() => setAdding(true)}
+            icon={<Icon name="plus" size={18} color={c.onObsidian} />}
+            testID="person-add-split"
+          />
+        </View>
+
+        {/* Active splits */}
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Active splits & IOUs</Text>
+            <View style={styles.countPill}>
+              <Text style={styles.countPillText}>{openShares.length}</Text>
+            </View>
+          </View>
+          {openShares.length === 0 ? (
+            <Text style={styles.empty}>Nothing open here.</Text>
+          ) : (
+            openShares.map(share => (
+              <View key={share.id} style={styles.shareCard} testID="person-share">
+                <View style={styles.shareTop}>
+                  <View style={styles.shareIcon}>
+                    <Icon
+                      name={share.sourceTransactionId ? 'receipt-text-outline' : 'cash'}
+                      size={22}
+                      color={c.primary}
+                    />
+                  </View>
+                  <View style={styles.shareMeta}>
+                    <Text style={styles.shareTitle} numberOfLines={1}>
+                      {shareTitle(share)}
+                    </Text>
+                    <Text style={styles.shareSub} numberOfLines={1}>
+                      {fmtDay(share.createdAt)} · {share.sourceTransactionId ? 'From a split' : 'Manual entry'}
+                    </Text>
+                  </View>
+                  <View style={styles.shareAmountCol}>
+                    <Text style={[styles.shareAmount, share.direction === 'lent' ? styles.getText : styles.oweText]}>
+                      {share.direction === 'lent' ? '+' : '-'}
+                      {formatRupeesFromMinor(share.amountMinor)}
+                    </Text>
+                    <Text style={[styles.shareDir, share.direction === 'lent' ? styles.getText : styles.oweText]}>
+                      {share.direction === 'lent' ? 'owes you' : 'you owe'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.shareActions}>
+                  <Button
+                    label="Delete"
+                    variant="ghost"
+                    onPress={() => confirmDelete(share)}
+                    style={styles.shareAction}
+                    testID="person-delete"
+                  />
                   <Button
                     label={share.direction === 'lent' ? 'Record repayment' : 'Mark paid'}
                     variant="brand"
                     onPress={() => setRepaying(share)}
+                    style={styles.shareAction}
                     testID="person-settle"
                   />
-                ) : null}
-                <Button label="Delete" variant="ghost" onPress={() => confirmDelete(share)} testID="person-delete" />
+                </View>
               </View>
-            </Card>
-          );
-        })}
-        {hiddenCount > 0 || showSettled ? (
-          <Button
-            label={showSettled ? 'Hide old settled' : `Show settled (${hiddenCount})`}
-            variant="ghost"
-            onPress={() => setShowSettled(v => !v)}
-            testID="person-show-settled"
-          />
+            ))
+          )}
+        </View>
+
+        {/* Settlement history */}
+        {shownSettled.length > 0 || hiddenCount > 0 || showSettled ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Settlement history</Text>
+              {hiddenCount > 0 || showSettled ? (
+                <Pressable onPress={() => setShowSettled(v => !v)} testID="person-show-settled" hitSlop={8}>
+                  <Text style={styles.link}>{showSettled ? 'Show less' : `Show all (${hiddenCount})`}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {shownSettled.length === 0 ? (
+              <Text style={styles.empty}>No settlements yet.</Text>
+            ) : (
+              shownSettled.map(share => (
+                <View key={share.id} style={styles.historyRow} testID="person-settled">
+                  <View style={styles.historyIcon}>
+                    <Icon name="check" size={18} color={c.approvedFg} />
+                  </View>
+                  <View style={styles.shareMeta}>
+                    <Text style={styles.historyTitle} numberOfLines={1}>
+                      {shareTitle(share)}
+                    </Text>
+                    <Text style={styles.shareSub} numberOfLines={1}>
+                      Settled {share.settledAt ? fmtDay(share.settledAt) : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.shareAmountCol}>
+                    <Text style={styles.historyAmount}>{formatRupeesFromMinor(share.amountMinor)}</Text>
+                    <Text style={styles.shareSub}>Cleared</Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
         ) : null}
       </ScrollView>
+
       <RepaymentSheet visible={repaying != null} onClose={() => setRepaying(null)} share={repaying} onSettle={onSettle} />
+      <ManualIouSheet
+        visible={adding}
+        onClose={() => setAdding(false)}
+        initialPersonName={person?.name ?? ''}
+      />
     </SafeAreaView>
   );
 }
 
-const makeStyles = (c: ColorTokens) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.surface },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
-  headerTitle: { ...typography.headlineSm, color: c.onSurface, flex: 1, textAlign: 'center' },
-  content: { padding: spacing.screen, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  net: { ...typography.headlineMd, color: c.onSurface },
-  empty: { ...typography.bodyMd, color: c.onSurfaceVariant },
-  line: { ...typography.bodyLg, color: c.onSurface },
-  meta: { ...typography.bodyMd, color: c.outline },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm, flexWrap: 'wrap' },
-});
+const makeStyles = (c: ColorTokens) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.surface },
+    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
+    headerCenter: { flex: 1, alignItems: 'center' },
+    headerTitle: { ...typography.headlineSm, color: c.onSurface },
+    headerSubtitle: { ...typography.labelMd, fontWeight: '600', color: c.outline, marginTop: 1 },
+    content: { padding: spacing.screen, gap: spacing.md, paddingBottom: spacing.xl * 2 },
+
+    card: {
+      backgroundColor: c.surfaceContainerLowest,
+      borderColor: c.outlineVariant,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      gap: spacing.md,
+    },
+    contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    avatar: { width: 56, height: 56, borderRadius: radii.default, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+    avatarOwed: { backgroundColor: c.approvedBg },
+    avatarOwe: { backgroundColor: c.failedBg },
+    avatarText: { ...typography.headlineSm },
+    contactText: { flex: 1, minWidth: 0, gap: spacing.xs },
+    contactName: { ...typography.headlineMd, color: c.onSurface },
+
+    tag: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radii.full },
+    tagText: { ...typography.labelSm },
+    getBadge: { backgroundColor: c.approvedBg },
+    oweBadge: { backgroundColor: c.failedBg },
+    dot: { width: 8, height: 8, borderRadius: radii.full },
+    getDot: { backgroundColor: c.approvedFg },
+    oweDot: { backgroundColor: c.failedFg },
+
+    banner: { backgroundColor: c.surfaceContainerLow, borderRadius: radii.default, padding: spacing.md, gap: spacing.sm },
+    bannerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    bannerLabelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    bannerLabel: { ...typography.labelSm, color: c.outline, letterSpacing: 0.6 },
+    bannerValue: { ...typography.displayHero, fontSize: 34, lineHeight: 40 },
+    metrics: { flexDirection: 'row', gap: spacing.sm, backgroundColor: c.surfaceContainerLowest, borderRadius: radii.sm, padding: spacing.sm, marginTop: spacing.xs },
+    metric: { flex: 1, minWidth: 0 },
+    metricLabel: { ...typography.labelSm, color: c.outline },
+    metricValue: { ...typography.labelLg, color: c.onSurface, marginTop: 2 },
+
+    getText: { color: c.approvedFg },
+    oweText: { color: c.failedFg },
+
+    section: { gap: spacing.sm },
+    sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xs },
+    sectionTitle: { ...typography.headlineSm, color: c.onSurface },
+    countPill: { minWidth: 20, height: 20, borderRadius: radii.full, paddingHorizontal: spacing.xs, backgroundColor: c.approvedBg, alignItems: 'center', justifyContent: 'center' },
+    countPillText: { ...typography.labelSm, color: c.approvedFg },
+    link: { ...typography.labelMd, color: c.primary },
+    empty: { ...typography.bodyMd, color: c.outline, paddingHorizontal: spacing.xs },
+
+    shareCard: {
+      backgroundColor: c.surfaceContainerLowest,
+      borderColor: c.outlineVariant,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      gap: spacing.md,
+    },
+    shareTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+    shareIcon: { width: 48, height: 48, borderRadius: radii.default, backgroundColor: c.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+    shareMeta: { flex: 1, minWidth: 0 },
+    shareTitle: { ...typography.headlineSm, color: c.onSurface },
+    shareSub: { ...typography.labelMd, fontWeight: '500', color: c.outline, marginTop: 2 },
+    shareAmountCol: { alignItems: 'flex-end', flexShrink: 0 },
+    shareAmount: { ...typography.headlineMd },
+    shareDir: { ...typography.labelSm, marginTop: 2 },
+    shareActions: { flexDirection: 'row', gap: spacing.sm, borderTopColor: c.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
+    shareAction: { flex: 1 },
+
+    historyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      backgroundColor: c.surfaceContainerLowest,
+      borderColor: c.outlineVariant,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.default,
+      padding: spacing.md,
+    },
+    historyIcon: { width: 40, height: 40, borderRadius: radii.full, backgroundColor: c.approvedBg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+    historyTitle: { ...typography.bodyLg, fontWeight: '700', color: c.onSurface },
+    historyAmount: { ...typography.headlineSm, color: c.onSurface },
+  });

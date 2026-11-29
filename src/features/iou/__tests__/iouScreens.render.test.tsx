@@ -106,14 +106,14 @@ describe('People / Person screens', () => {
     expect(text(tree)).not.toContain('QA Person Two');
   });
 
-  it('Person: settled > 30 days hidden behind "Show settled", then shown', () => {
+  it('Person: settled > 30 days hidden behind "Show all", then shown', () => {
     useIouStore.setState({
       people: [person],
       shares: [share('open', { amountMinor: 1000 }), share('old', { amountMinor: 2000, settledAt: daysAgo(45) })],
     });
     const tree = render(<PersonIousScreen />);
     expect(find(tree, 'person-share').filter(n => typeof n.type === 'string' || true).length).toBeGreaterThan(0);
-    expect(text(tree)).toContain('Show settled (1)');
+    expect(text(tree)).toContain('Show all (1)');
     expect(text(tree)).not.toContain('₹20');
     const toggle = find(tree, 'person-show-settled')[0];
     ReactTestRenderer.act(() => toggle.props.onPress());

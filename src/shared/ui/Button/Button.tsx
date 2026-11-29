@@ -106,13 +106,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.full,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
+  // minHeight (not height): long labels wrap and grow the pill instead of
+  // clipping on narrow screens (S26). DESIGN.md pill heights are the floor.
   primaryHeight: {
-    height: 56,
+    minHeight: 56,
   },
   ghostHeight: {
-    height: 48,
+    minHeight: 48,
   },
   fullWidth: {
     alignSelf: 'stretch',
@@ -125,7 +128,8 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.labelLg,
-    fontSize: 16,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   labelWithIcon: {
     marginLeft: spacing.xs,
