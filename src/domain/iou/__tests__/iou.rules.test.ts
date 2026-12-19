@@ -1,6 +1,7 @@
 import {
   activeShares,
   canLinkAsRepayment,
+  changedShareFields,
   equalSplitAmounts,
   linkRepaymentPatch,
   personNet,
@@ -8,6 +9,7 @@ import {
   totals,
   unlinkRepaymentPatch,
   validateManualAmount,
+  validateShareEdit,
   validateSplit,
 } from '../iou.rules';
 import { IouShare } from '../iou.types';
@@ -159,3 +161,41 @@ describe('equalSplitAmounts (paise-exact, no float)', () => {
     expect(equalSplitAmounts(0, 3, false)).toEqual([]);
   });
 });
+
+describe('validateShareEdit / changedShareFields (edit an IOU)', () => {
+  const patchOf = (sh: IouShare, p: Partial<Parameters<typeof validateShareEdit>[1]> = {}) => ({
+    amountMinor: sh.amountMinor,
+    note: sh.note,
+    dueAt: sh.dueAt,
+    direction: sh.direction,
+    ...p,
+  });
+
+  it('a manual entry may change amount, note, due date and direction', () => {
+    const manual = share('m', { sourceTransactionId: null });
+    const patch = patchOf(manual, { amountMinor: 25050, note: 'QA note', dueAt: '2026-12-31T00:00:00.000Z', direction: 'borrowed' });
+    expect(validateShareEdit(manual, patch, [manual], null)).toBeNull();
+    expect(changedShareFields(manual, patch)).toEqual(['amountMinor', 'note', 'dueAt', 'direction']);
+    expect(changedShareFields(manual, patchOf(manual))).toEqual([]);
+  });
+
+  it('rejects a zero / fractional-paise amount and a settled share', () => {
+    const manual = share('m', { sourceTransactionId: null });
+    expect(validateShareEdit(manual, patchOf(manual, { amountMinor: 0 }), [], null)).toBe('amount-not-positive');
+    expect(validateShareEdit(manual, patchOf(manual, { amountMinor: 10.5 }), [], null)).toBe('amount-not-whole');
+    const settled = share('s', { settledAt: '2026-10-02T00:00:00.000Z' });
+    expect(validateShareEdit(settled, patchOf(settled), [], 100000)).toBe('settled');
+  });
+
+  it('a split share keeps its direction and stays within the expense (other shares count)', () => {
+    const a = share('a', { amountMinor: 60000 });
+    const b = share('b', { amountMinor: 30000 });
+    const all = [a, b];
+    expect(validateShareEdit(b, patchOf(b, { direction: 'borrowed' }), all, 100000)).toBe('direction-locked');
+    expect(validateShareEdit(b, patchOf(b, { amountMinor: 40000 }), all, 100000)).toBeNull();
+    expect(validateShareEdit(b, patchOf(b, { amountMinor: 40001 }), all, 100000)).toBe('over-expense');
+    // Its own old amount does not count twice.
+    expect(validateShareEdit(a, patchOf(a, { amountMinor: 70000 }), all, 100000)).toBeNull();
+  });
+});
+

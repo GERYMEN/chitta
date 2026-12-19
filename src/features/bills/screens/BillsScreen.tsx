@@ -30,6 +30,8 @@ export function BillsScreen() {
   const undoMarkPaid = useBillsStore(state => state.undoMarkPaid);
   const dismiss = useBillsStore(state => state.dismiss);
   const undoDismiss = useBillsStore(state => state.undoDismiss);
+  const acceptSuggestion = useBillsStore(state => state.acceptSuggestion);
+  const undoAcceptSuggestion = useBillsStore(state => state.undoAcceptSuggestion);
   const accounts = useTransactionsStore(state => state.accounts);
   const transactions = useTransactionsStore(state => state.transactions);
   const now = useNow(bills.length);
@@ -62,10 +64,19 @@ export function BillsScreen() {
     });
   }
 
+  async function onAcceptSuggestion(bill: Bill) {
+    await acceptSuggestion(bill);
+    showSnackbar({
+      message: 'Added to your bills',
+      actionLabel: 'Undo',
+      onAction: () => undoAcceptSuggestion(bill),
+    });
+  }
+
   async function onDismiss(bill: Bill) {
     await dismiss(bill);
     showSnackbar({
-      message: 'Bill dismissed',
+      message: bill.status === 'suggested' ? 'Suggestion dismissed' : 'Bill dismissed',
       actionLabel: 'Undo',
       onAction: () => undoDismiss(bill),
     });
@@ -75,7 +86,7 @@ export function BillsScreen() {
     showDialog({
       title: 'Mark as paid?',
       message: `Mark "${bill.payee}" as paid. You can undo this.`,
-      icon: 'file-document-check-outline',
+      icon: 'file-check-outline',
       actions: [
         { label: 'Cancel', variant: 'ghost' },
         { label: 'Mark paid', variant: 'primary', onPress: () => onMarkPaid(bill) },
@@ -116,7 +127,56 @@ export function BillsScreen() {
 
         {bills.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>No bills yet. Card statements and biller SMS add bills automatically, or add one above.</Text>
+            <Text style={styles.emptyText}>No bills yet. Card statements and biller SMS show up here as suggestions for you to add, or add one above.</Text>
+          </View>
+        ) : null}
+
+        {sections.suggested.length > 0 ? (
+          <View style={styles.section} testID="bills-suggested">
+            <Text style={styles.sectionTitle}>Suggested from SMS ({sections.suggested.length})</Text>
+            <Text style={styles.suggestHint}>
+              Found in your bank SMS. Nothing is added until you tap Add to bills.
+            </Text>
+            <View style={styles.groupCard}>
+              {sections.suggested.map((bill, index) => {
+                const account = accountLabel(bill.accountId);
+                return (
+                  <View key={bill.id} testID={`bill-suggestion-${bill.id}`}>
+                    {index > 0 ? <View style={styles.rowDivider} /> : null}
+                    <View style={styles.billRow}>
+                      <View style={styles.billTopRow}>
+                        <Text style={styles.payee} numberOfLines={1}>
+                          {bill.payee}
+                        </Text>
+                        <Text style={styles.amount}>{formatRupeesFromMinor(bill.amountDueMinor)}</Text>
+                      </View>
+                      <Text style={styles.meta}>
+                        {BILL_KIND_LABEL[bill.kind]}
+                        {account ? ` · ${account}` : ''}
+                      </Text>
+                      <Text style={styles.meta}>
+                        {dueLabel(bill.dueDate)}
+                        {bill.minDueMinor != null ? ` · Min ${formatRupeesFromMinor(bill.minDueMinor)}` : ''}
+                      </Text>
+                      <View style={styles.actionsRow}>
+                        <BillAction
+                          label="Add to bills"
+                          icon="plus"
+                          onPress={() => onAcceptSuggestion(bill)}
+                          testID={`bill-suggestion-add-${bill.id}`}
+                        />
+                        <BillAction
+                          label="Dismiss"
+                          icon="close"
+                          onPress={() => onDismiss(bill)}
+                          testID={`bill-suggestion-dismiss-${bill.id}`}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           </View>
         ) : null}
 
@@ -214,7 +274,17 @@ function Section({
   );
 }
 
-function BillAction({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
+function BillAction({
+  label,
+  icon,
+  onPress,
+  testID,
+}: {
+  label: string;
+  icon: string;
+  onPress: () => void;
+  testID?: string;
+}) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   return (
@@ -222,7 +292,8 @@ function BillAction({ label, icon, onPress }: { label: string; icon: string; onP
       onPress={onPress}
       style={styles.action}
       accessibilityRole="button"
-      accessibilityLabel={label}>
+      accessibilityLabel={label}
+      testID={testID}>
       <Icon name={icon} size={16} color={c.primary} />
       <Text style={styles.actionLabel}>{label}</Text>
     </Pressable>
@@ -304,6 +375,7 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     marginLeft: spacing.xs,
   },
   overdueText: { color: c.failedFg },
+  suggestHint: { ...typography.bodyMd, color: c.outline, marginLeft: spacing.xs },
   // Dense grouped section: one card, bills split by inset hairlines.
   groupCard: {
     backgroundColor: c.surfaceContainerLow,

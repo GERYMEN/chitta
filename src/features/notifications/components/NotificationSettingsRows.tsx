@@ -18,7 +18,7 @@ const HOURS = [8, 9, 12, 18, 20];
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'am' : 'pm'}`;
 
 const ROWS: Array<{ key: NotificationTypeKey; field: 'bills' | 'recurring' | 'weekly'; title: string; caption: string; icon: string; id: string }> = [
-  { key: NOTIF_BILLS_KEY, field: 'bills', title: 'Bill reminders', caption: 'When a bill is due or overdue', icon: 'file-document-alert-outline', id: 'bills' },
+  { key: NOTIF_BILLS_KEY, field: 'bills', title: 'Bill reminders', caption: 'When a bill is due or overdue', icon: 'file-alert-outline', id: 'bills' },
   { key: NOTIF_RECURRING_KEY, field: 'recurring', title: 'Recurring payment reminders', caption: 'For the payments you pick with "Remind me?"', icon: 'calendar-clock', id: 'recurring' },
   { key: NOTIF_WEEKLY_KEY, field: 'weekly', title: 'Weekly summary', caption: 'Spent this week and what is pending', icon: 'chart-box-outline', id: 'weekly' },
 ];

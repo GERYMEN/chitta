@@ -121,6 +121,18 @@ describe('People / Person screens', () => {
     expect(text(tree)).toContain('₹20');
   });
 
+  it('Person: every open IOU has an Edit button that opens the edit sheet with its values', () => {
+    useIouStore.setState({ people: [person], shares: [share('open', { amountMinor: 83550, note: 'QA dinner' })] });
+    const tree = render(<PersonIousScreen />);
+    const edit = find(tree, 'person-edit');
+    expect(edit.length).toBeGreaterThan(0);
+    expect(find(tree, 'iou-edit-amount')).toHaveLength(0);
+    ReactTestRenderer.act(() => edit[0].props.onPress());
+    const amount = find(tree, 'iou-edit-amount')[0];
+    expect(amount.props.value).toBe('835.50');
+    expect(find(tree, 'iou-edit-note')[0].props.value).toBe('QA dinner');
+  });
+
   it('masks the person name and amounts in Private mode', () => {
     useIouStore.setState({ people: [person], shares: [share('a')] });
     setRedacted(true);

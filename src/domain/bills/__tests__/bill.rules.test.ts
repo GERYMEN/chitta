@@ -96,6 +96,28 @@ describe('dueBannerModel (D-g)', () => {
   });
 });
 
+describe('R15 suggested bills', () => {
+  it('a suggestion is never due: no urgency, not in the due banner', () => {
+    const overdueSuggestion = bill({ id: 'sg', status: 'suggested', dueDate: '2026-11-10T00:00:00+05:30' });
+    expect(billUrgency(overdueSuggestion, NOW)).toBe('done');
+    expect(dueBannerModel([overdueSuggestion], NOW)).toBeNull();
+  });
+
+  it('billSections lists suggestions on their own, not under paid & dismissed', () => {
+    const sections = billSections(
+      [
+        bill({ id: 'sg2', status: 'suggested', dueDate: '2026-12-01T00:00:00+05:30' }),
+        bill({ id: 'sg1', status: 'suggested', dueDate: '2026-11-20T00:00:00+05:30' }),
+        bill({ id: 'p', status: 'paid' }),
+      ],
+      NOW,
+    );
+    expect(sections.suggested.map(b => b.id)).toEqual(['sg1', 'sg2']);
+    expect(sections.paidDismissed.map(b => b.id)).toEqual(['p']);
+    expect([...sections.overdue, ...sections.dueSoon, ...sections.later]).toHaveLength(0);
+  });
+});
+
 describe('billSections (D-h)', () => {
   it('splits into overdue / dueSoon / later / paidDismissed', () => {
     const sections = billSections(

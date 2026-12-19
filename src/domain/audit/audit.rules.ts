@@ -16,6 +16,9 @@ function chainKindOrDefault(value: unknown): ChainSuggestionKind {
  * that happens to carry extra properties (e.g. a whole Transaction with its
  * sanitizedPreview) can never leak them into `metadata_json`.
  */
+/** IOU edit audit: the only field names kept. */
+const IOU_EDIT_FIELDS: ReadonlySet<string> = new Set(['amountMinor', 'note', 'dueAt', 'direction']);
+
 export function sanitizeAuditMetadata(
   metadata: AuditMetadata | null | undefined,
 ): AuditMetadata | null {
@@ -179,6 +182,7 @@ export function sanitizeAuditMetadata(
         billKind: BILL_KINDS.has(String(metadata.billKind)) ? metadata.billKind : 'manual',
         source: metadata.source === 'sms' ? 'sms' : 'manual',
         amountMinor: Number(metadata.amountMinor) || 0,
+        ...(metadata.suggested === true ? { suggested: true as const } : {}),
       };
     case 'bill_updated':
       return { kind: 'bill_updated', billId: String(metadata.billId), fields: metadata.fields.map(String) };
@@ -193,6 +197,8 @@ export function sanitizeAuditMetadata(
       return { kind: 'bill_reopened', billId: String(metadata.billId) };
     case 'bill_dismissed':
       return { kind: 'bill_dismissed', billId: String(metadata.billId) };
+    case 'bill_accepted':
+      return { kind: 'bill_accepted', billId: String(metadata.billId) };
     case 'chain_suggested':
     case 'chain_accepted':
       return {
@@ -235,6 +241,17 @@ export function sanitizeAuditMetadata(
         personId: String(metadata.personId),
         direction: metadata.direction === 'borrowed' ? 'borrowed' : 'lent',
         amountMinor: Number(metadata.amountMinor) || 0,
+      };
+    case 'iou_share_edited':
+      return {
+        kind: 'iou_share_edited',
+        shareId: String(metadata.shareId),
+        personId: String(metadata.personId),
+        direction: metadata.direction === 'borrowed' ? 'borrowed' : 'lent',
+        amountMinor: Number(metadata.amountMinor) || 0,
+        fields: Array.isArray(metadata.fields)
+          ? metadata.fields.map(String).filter(f => IOU_EDIT_FIELDS.has(f))
+          : [],
       };
     case 'tag_added':
     case 'tag_removed':

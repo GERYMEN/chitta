@@ -27,6 +27,10 @@ interface BillsState {
   undoMarkPaid: (prior: BillPaidPrior) => Promise<void>;
   dismiss: (bill: Bill) => Promise<void>;
   undoDismiss: (bill: Bill) => Promise<void>;
+  /** R15: add an SMS-suggested bill to the user's bills. */
+  acceptSuggestion: (bill: Bill) => Promise<void>;
+  /** R15: Undo of an Add — back to a suggestion. */
+  undoAcceptSuggestion: (bill: Bill) => Promise<void>;
 }
 
 export const useBillsStore = create<BillsState>((set, get) => ({
@@ -67,6 +71,16 @@ export const useBillsStore = create<BillsState>((set, get) => ({
   },
   undoDismiss: async bill => {
     await billRepository.undismiss(bill);
+    await get().refresh();
+  },
+  acceptSuggestion: async bill => {
+    await billRepository.acceptSuggestion(bill);
+    await get().refresh();
+  },
+  undoAcceptSuggestion: async bill => {
+    const current = get().bills.find(b => b.id === bill.id);
+    if (!current || current.status !== 'open' || current.paidMinor > 0) return;
+    await billRepository.unacceptSuggestion(current);
     await get().refresh();
   },
 }));

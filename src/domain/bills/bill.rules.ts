@@ -27,7 +27,8 @@ export function isBillPaid(bill: Pick<Bill, 'amountDueMinor' | 'paidMinor'>): bo
 /**
  * D-f (useNow, R4): overdue = open and due_date before today; due soon = open
  * and due within 7 days. A bill with no due date, or further out, is "later".
- * Paid / dismissed bills are "done".
+ * Paid / dismissed bills are "done", and so is an R15 SMS suggestion the user
+ * has not added yet (never overdue, due soon or notified).
  */
 export function billUrgency(
   bill: Pick<Bill, 'status' | 'dueDate'>,
@@ -73,6 +74,8 @@ export function dueBannerModel(
 }
 
 export interface BillSections {
+  /** R15: SMS-found bills waiting for the user to Add or Dismiss. */
+  suggested: Bill[];
   overdue: Bill[];
   dueSoon: Bill[];
   later: Bill[];
@@ -91,8 +94,12 @@ function byUpdatedDesc(a: Bill, b: Bill): number {
 
 /** D-h: Bills screen sections. Overdue first, soonest first; recent paid/dismissed. */
 export function billSections(bills: ReadonlyArray<Bill>, now: Date): BillSections {
-  const sections: BillSections = { overdue: [], dueSoon: [], later: [], paidDismissed: [] };
+  const sections: BillSections = { suggested: [], overdue: [], dueSoon: [], later: [], paidDismissed: [] };
   for (const b of bills) {
+    if (b.status === 'suggested') {
+      sections.suggested.push(b);
+      continue;
+    }
     switch (billUrgency(b, now)) {
       case 'overdue':
         sections.overdue.push(b);
@@ -107,6 +114,7 @@ export function billSections(bills: ReadonlyArray<Bill>, now: Date): BillSection
         sections.paidDismissed.push(b);
     }
   }
+  sections.suggested.sort(byDueDateAsc);
   sections.overdue.sort(byDueDateAsc);
   sections.dueSoon.sort(byDueDateAsc);
   sections.later.sort(byDueDateAsc);

@@ -137,6 +137,53 @@ export function validateManualAmount(amountMinor: number): SplitError | null {
   return amountMinor > 0 ? null : 'amount-not-positive';
 }
 
+/** Fields of an open IOU the user may edit. */
+export interface IouSharePatch {
+  amountMinor: number;
+  note: string | null;
+  dueAt: string | null;
+  /** Only a manual entry may switch direction; a split share stays 'lent'. */
+  direction: IouDirection;
+}
+
+export type ShareEditError = SplitError | 'settled' | 'direction-locked';
+
+/**
+ * Edit validation: an open share only; a positive whole amount; a split share
+ * keeps its direction and the split total (other shares of the same expense +
+ * this one) stays <= the expense amount.
+ */
+export function validateShareEdit(
+  share: IouShare,
+  patch: IouSharePatch,
+  allShares: ReadonlyArray<IouShare>,
+  expenseAmountMinor: number | null,
+): ShareEditError | null {
+  if (isSettled(share)) return 'settled';
+  const amountError = validateManualAmount(patch.amountMinor);
+  if (amountError) return amountError;
+  if (share.sourceTransactionId != null) {
+    if (patch.direction !== share.direction) return 'direction-locked';
+    if (expenseAmountMinor != null) {
+      const others = allShares
+        .filter(s => s.id !== share.id && s.direction === 'lent' && s.sourceTransactionId === share.sourceTransactionId)
+        .reduce((sum, s) => sum + s.amountMinor, 0);
+      if (others + patch.amountMinor > expenseAmountMinor) return 'over-expense';
+    }
+  }
+  return null;
+}
+
+/** Names of the fields a patch actually changes (for the audit; no values). */
+export function changedShareFields(share: IouShare, patch: IouSharePatch): string[] {
+  const fields: string[] = [];
+  if (patch.amountMinor !== share.amountMinor) fields.push('amountMinor');
+  if ((patch.note ?? null) !== (share.note ?? null)) fields.push('note');
+  if ((patch.dueAt ?? null) !== (share.dueAt ?? null)) fields.push('dueAt');
+  if (patch.direction !== share.direction) fields.push('direction');
+  return fields;
+}
+
 /** Sum of the unsettled-or-settled lent shares recorded against one expense. */
 export function splitTotalForExpense(
   shares: ReadonlyArray<IouShare>,

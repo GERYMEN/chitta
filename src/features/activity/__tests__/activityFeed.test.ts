@@ -335,6 +335,29 @@ describe('R5b bill events (D-i)', () => {
     expect(manual.sentence).toBe('You added a bill for ₹500.00');
   });
 
+  it('R15: a suggested SMS bill and the user adding it', () => {
+    const suggested = describeActivity(
+      billEvent({
+        eventType: 'bill_created',
+        actor: 'system',
+        metadata: { kind: 'bill_created', billId: 'b1', billKind: 'card_statement', source: 'sms', amountMinor: 1200000, suggested: true },
+      }),
+    );
+    expect(suggested.impact?.text).toBe('Suggested · waiting for you to add it');
+    expect(describeActivity(billEvent({ eventType: 'bill_accepted', metadata: { kind: 'bill_accepted', billId: 'b1' } })).sentence).toBe(
+      'You added a suggested bill',
+    );
+  });
+
+  it('iou_share_edited shows the new amount, masked in Private mode', () => {
+    const e = billEvent({
+      eventType: 'iou_share_edited',
+      metadata: { kind: 'iou_share_edited', shareId: 's1', personId: 'p1', direction: 'lent', amountMinor: 90000, fields: ['amountMinor'] },
+    });
+    expect(describeActivity(e).sentence).toBe('You edited an IOU · now ₹900.00');
+    expect(describeRaw(e, {}, { showAmounts: false }).sentence).toContain(MASKED_AMOUNT);
+  });
+
   it('bill_paid / reopened / dismissed', () => {
     expect(
       describeActivity(
