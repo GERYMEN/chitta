@@ -13,6 +13,7 @@ import type { RuleChainInfo, SmsEvent } from '../rules/ruleRead';
 import { combineWithRules } from '../rules/combineReaders';
 import {
   AmountHit,
+  balanceFromBody,
   bindTransaction,
   BoundTxn,
   Direction,
@@ -597,6 +598,9 @@ export function readSmsWithReader(msg: SmsInput, options: SmsReadOptions = {}): 
   const bound = bindTransaction(amounts, verbs);
   const knownSender = sender.kind === 'known';
   const accountMention = ACCOUNT_MENTION_RE.test(body);
+  // RCS business agents carry no promotional (-P) marker: even a listed bank's
+  // agent needs an account / card / rail mention to count, like an unknown sender.
+  const needsMention = !knownSender || sender.rcs === true;
   const nt = (label: SmsNonTransaction['label']) =>
     result(label, { institution, nonTransaction: nonTransaction(label, amounts, lastFour, body) });
 
@@ -635,8 +639,8 @@ export function readSmsWithReader(msg: SmsInput, options: SmsReadOptions = {}): 
   if (bound && boundIsPast) {
     // Promotional copy that merely mentions "credited" (loan offers) — no account, no txn.
     if (PROMO_RE.test(markerText) && lastFour == null && !refund) return nt('loan_or_promo');
-    // Unknown senders need an account / card / rail mention to count.
-    if (!knownSender && !accountMention) return result('not_financial');
+    // Unknown senders (and RCS agents) need an account / card / rail mention to count.
+    if (needsMention && !accountMention) return result('not_financial');
     const direction: Direction = refund ? 'credit' : bound.verb.direction;
     const account = accountFor(body, sender, direction, {
       // U11: a card issuer's own sender (OneCard, SBI Card…) never means a UPI handle.
@@ -666,7 +670,7 @@ export function readSmsWithReader(msg: SmsInput, options: SmsReadOptions = {}): 
   if (BALANCE_RE.test(body) && amounts.some(a => a.role === 'balance')) return nt('balance_info');
 
   const txnAmounts = amounts.filter(a => a.role === 'txn');
-  const financial = knownSender
+  const financial = !needsMention
     ? amounts.length > 0 || verbs.length > 0
     : verbs.some(v => !v.weak) && accountMention && amounts.length > 0;
   if (!financial) return result('not_financial');
@@ -835,7 +839,8 @@ function buildTransaction(
   const salary = label === 'txn_credit' && hasSalaryToken(body);
   const bankCanonical = account.bankCanonical ?? bankCanonicalFor(body, sender);
   const amountMinor = bound.amount.minor;
-  const balanceMinor = firstAmount(findAmounts(body), 'balance');
+  // Zero kept (emptied account), "Dr" = overdrawn (negative).
+  const balanceMinor = balanceFromBody(body);
   const confidenceScore = scoreConfidence({
     sender,
     bound,

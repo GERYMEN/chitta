@@ -1,7 +1,9 @@
 import { useTransactionsStore } from '../transactions/state/transactionsStore';
 import {
   countInboxSince,
+  countRcsBusinessSince,
   readInboxPage,
+  readRcsBusinessPage,
   SmsMessage,
 } from '../../native/android/sms/smsReader';
 import {
@@ -21,6 +23,8 @@ import { Transaction } from '../../domain/transactions/transaction.types';
 import {
   autoApproveAfterSync,
   buildSmsDedupeIndex,
+  storableSmsBalance,
+  takeRowMissingBalance,
   buildSmsTransactionInput,
   checkSmsCandidate,
   partitionCandidates,
@@ -241,14 +245,54 @@ function yieldToUi(): Promise<void> {
 
 /**
  * R4b: SMS count inside a half-open window, from two COUNT queries
- * (date >= since) − (date >= before). No text is read.
+ * (date >= since) − (date >= before), plus the RCS business messages in it.
+ * No text is read.
  */
 export async function estimateWindowCount(window: SyncWindow): Promise<number> {
-  const [fromSince, fromBefore] = await Promise.all([
+  const [fromSince, fromBefore, rcs] = await Promise.all([
     countInboxSince(window.sinceMs),
     countInboxSince(window.beforeMs),
+    estimateRcsCount(window),
   ]);
-  return Math.max(0, fromSince - fromBefore);
+  return Math.max(0, fromSince - fromBefore) + rcs;
+}
+
+/** RCS business messages inside a window; 0 when they cannot be counted (never blocks a sync). */
+async function estimateRcsCount(window: SyncWindow): Promise<number> {
+  try {
+    const [fromSince, fromBefore] = await Promise.all([
+      countRcsBusinessSince(window.sinceMs),
+      countRcsBusinessSince(window.beforeMs),
+    ]);
+    return Math.max(0, fromSince - fromBefore);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Bank alerts sent as RCS business messages were never read before: the
+ * first normal sync after this reads them from the sync start (not only the
+ * incremental window), once. A failed RCS read sets it back to pending, so
+ * that window is read again by a later sync.
+ */
+export const RCS_CATCHUP_KEY = 'sms_rcs_catchup';
+const RCS_CATCHUP_DONE = 'done';
+const RCS_CATCHUP_PENDING = 'pending';
+
+/** Where the sync reads from: the SMS inbox, then RCS business messages. */
+interface MessageSource {
+  kind: 'sms' | 'rcs';
+  window: SyncWindow;
+  read: (sinceMs: number, beforeMs: number, beforeId: number, limit: number) => Promise<SmsMessage[]>;
+}
+
+/** The RCS pass window: the normal one, or from the sync start while the catch-up is pending. */
+export function rcsSyncWindow(window: SyncWindow, startAt: string | null, catchUp: boolean): SyncWindow {
+  if (!catchUp) return window;
+  const start = startAt ? Date.parse(startAt) : NaN;
+  const since = Number.isFinite(start) ? Math.max(0, start) : 0;
+  return { sinceMs: Math.min(window.sinceMs, since), beforeMs: window.beforeMs };
 }
 
 /** R4b: the normal Sync window for the current settings. */
@@ -349,6 +393,13 @@ export async function storeSmsBalanceSnapshots(
   decisions: ReturnType<typeof toSuggestionDecisions>,
   /** Candidates built from a balance-only SMS (also bank-checked when matched). */
   balanceOnly: ReadonlySet<ParsedSmsTransaction> = new Set(),
+  /**
+   * When each candidate's SMS arrived (ms). The balance is the bank's figure
+   * AT that moment, so it orders snapshots — not the transaction date in the
+   * body, which can be days older ("...on 17-Dec" delivered on the 18th) and
+   * would let a stale balance win. Falls back to occurredAt.
+   */
+  receivedAt: ReadonlyMap<ParsedSmsTransaction, number> = new Map(),
 ): Promise<void> {
   if (candidates.length === 0) return;
   const { matched } = partitionCandidates(
@@ -367,7 +418,7 @@ export async function storeSmsBalanceSnapshots(
       const accountBank = bankCanonicalForText(account.name);
       if (accountBank !== 'unknown' && accountBank !== parsed.bankCanonical) continue;
     }
-    const atMs = Date.parse(parsed.occurredAt);
+    const atMs = receivedAt.get(parsed) ?? Date.parse(parsed.occurredAt);
     if (parsed.balanceMinor == null || Number.isNaN(atMs)) continue;
     const seen = newest.get(accountId);
     if (!seen || atMs > seen.atMs) newest.set(accountId, { balanceMinor: parsed.balanceMinor, atMs });
@@ -414,6 +465,11 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
   const window = options.window ?? currentSyncWindow(now());
   const pageSize = Math.max(1, options.pageSize ?? SMS_PAGE_SIZE);
   const cancel = options.cancel ?? { cancelled: false };
+  // RCS business messages: a normal sync reads them from the sync start until
+  // the one-time catch-up is done; a gap / re-scan reads its own window.
+  const rcsCatchUpState = await settingsRepository.getValue(RCS_CATCHUP_KEY).catch(() => null);
+  const rcsCatchUp = !isGapScan && rcsCatchUpState !== RCS_CATCHUP_DONE;
+  const rcsWindow = rcsSyncWindow(window, store.smsSyncStartAt, rcsCatchUp);
 
   let total: number;
   try {
@@ -423,6 +479,9 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
       'read-failed',
       error instanceof Error ? error.message : 'Failed to read the SMS inbox',
     );
+  }
+  if (rcsWindow.sinceMs < window.sinceMs) {
+    total += await estimateRcsCount({ sinceMs: rcsWindow.sinceMs, beforeMs: window.sinceMs });
   }
   if (options.confirmLargeScan && needsLargeScanConfirm(total)) {
     const go = await options.confirmLargeScan(total);
@@ -476,6 +535,8 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
   // R6: SMS that reported an account balance (a number; text never kept).
   const balanceCandidates: ParsedSmsTransaction[] = [];
   const balanceOnlySet = new Set<ParsedSmsTransaction>();
+  // When each balance-carrying SMS ARRIVED (ms) — the snapshot's time.
+  const balanceReceivedAt = new Map<ParsedSmsTransaction, number>();
   // R5e T5: a deduplicated candidate with a meaning suggests it for the
   // EXISTING row it matched (never changes that row).
   const existingIndex = buildExistingRowIndex(store.transactions);
@@ -484,23 +545,43 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
   // R5b: open bills gathered this run (ingested after the scan; deduped by
   // source hash, same-period statement updated).
   const billInputs: import('../../data/repositories/bill.repository').SmsBillInput[] = [];
-  let cursor = firstCursor(window);
+  // Read in turn through the same pipeline: the SMS inbox, then RCS business
+  // messages (bank alerts sent as RCS sit in the MMS store, never in the SMS
+  // inbox, see readRcsBusinessPage). Each source pages its own window.
+  const sources: MessageSource[] = [
+    { kind: 'sms', window, read: readInboxPage },
+    { kind: 'rcs', window: rcsWindow, read: readRcsBusinessPage },
+  ];
+  let sourceIndex = 0;
+  let source = sources[0];
+  let rcsFailed = false;
+  let cursor = firstCursor(source.window);
 
   while (!cancel.cancelled) {
     let page: SmsMessage[];
     try {
-      page = await readInboxPage(window.sinceMs, cursor.beforeMs, cursor.beforeId, pageSize);
+      page = await source.read(source.window.sinceMs, cursor.beforeMs, cursor.beforeId, pageSize);
     } catch (error) {
-      throw new SmsSyncError(
-        'read-failed',
-        error instanceof Error ? error.message : 'Failed to read the SMS inbox',
-      );
+      if (source.kind === 'sms') {
+        throw new SmsSyncError(
+          'read-failed',
+          error instanceof Error ? error.message : 'Failed to read the SMS inbox',
+        );
+      }
+      // An RCS read error never fails the SMS sync: this pass ends here (an
+      // empty page is the last one) and the catch-up reads it again later.
+      rcsFailed = true;
+      page = [];
     }
-    if (newestSeenMs == null && page.length > 0) newestSeenMs = page[0].date;
+    if (page.length > 0 && (newestSeenMs == null || page[0].date > newestSeenMs)) {
+      newestSeenMs = page[0].date;
+    }
 
     const candidates: ParsedSmsTransaction[] = [];
     const unparsed: SmsUnparsedInput[] = [];
     const backfill: SmsBackfill = { rows: [], tombstones: [] };
+    // R14: bank balances for already-imported rows that have none yet.
+    const balanceBackfill: Array<{ id: string; smsBalanceMinor: number; parsed: ParsedSmsTransaction }> = [];
     for (const message of page) {
       const read = readSmsMessage(message, { salt });
       const key = unparsedKey(message.id, message.date);
@@ -524,6 +605,7 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
       for (const c of balanceOnlyCandidates(read, message.date)) {
         balanceCandidates.push(c);
         balanceOnlySet.add(c);
+        balanceReceivedAt.set(c, message.date);
       }
       // R5b (D-d): a bill / statement / future-debit notice becomes an open
       // bill — never a transaction, never a balance change.
@@ -535,15 +617,34 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
       );
       if (billInput) billInputs.push(billInput);
       // R5g item 7: a reparse SMS carries up to 3 records (own `#n` hash each).
-      for (const candidate of [read.transaction, ...(read.extraTransactions ?? [])]) {
-        if (!candidate) continue;
+      const records = [read.transaction, ...(read.extraTransactions ?? [])];
+      // R14: with several records the reported balance follows ALL of them,
+      // so no record's row carries it (the account snapshot still does).
+      const multiRecord = records.filter(Boolean).length > 1;
+      for (const original of records) {
+        if (!original) continue;
+        let candidate = original;
         // R6 (D-b): every balance-bearing SMS feeds the account snapshot —
         // BEFORE dedup, so an already-recorded SMS still refreshes it.
-        if (candidate.balanceMinor != null) balanceCandidates.push(candidate);
+        if (candidate.balanceMinor != null) {
+          balanceCandidates.push(candidate);
+          balanceReceivedAt.set(candidate, message.date);
+        }
+        const rowBalance = storableSmsBalance(candidate, { multiRecord });
+        if (multiRecord && candidate.balanceMinor != null) {
+          // The row-building copy carries no balance (snapshot kept the original).
+          candidate = { ...candidate };
+          delete candidate.balanceMinor;
+        }
         // R5d: old key / content hash (+ lazy backfill), then the reference
         // guard — two SMS with the same reference, type and amount are one
         // transaction, in this run AND against earlier runs (counted as skipped).
-        if (checkSmsCandidate(dedupe, candidate, backfill) !== 'new') {
+        const verdict = checkSmsCandidate(dedupe, candidate, backfill);
+        if (verdict === 'known' && rowBalance != null) {
+          const rowId = takeRowMissingBalance(dedupe, candidate);
+          if (rowId !== null) balanceBackfill.push({ id: rowId, smsBalanceMinor: rowBalance, parsed: candidate });
+        }
+        if (verdict !== 'new') {
           const latestState = useTransactionsStore.getState();
           const history = suggestionForExistingRow(
             candidate,
@@ -574,6 +675,22 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
         .getState()
         .backfillSmsContentHashes(backfill.rows)
         .catch(() => undefined);
+    }
+    if (balanceBackfill.length > 0) {
+      // R14: only where the SMS still resolves to the account the row is on
+      // now — a row the user moved (edit, mark-as-transfer, meaning
+      // conversion) had its figure cleared on purpose and must stay clear.
+      const nowState = useTransactionsStore.getState();
+      const rowAccount = new Map(nowState.transactions.map(t => [t.id, t.accountId]));
+      const verified = balanceBackfill.filter(entry => {
+        const { matched } = partitionCandidates([entry.parsed], nowState.accounts, deletedDecisionKeys, decisions);
+        return matched.length === 1 && matched[0].accountId === rowAccount.get(entry.id);
+      });
+      if (verified.length > 0) {
+        await nowState
+          .backfillSmsBalances(verified.map(({ id, smsBalanceMinor }) => ({ id, smsBalanceMinor })))
+          .catch(() => undefined);
+      }
     }
     if (backfill.tombstones.length > 0) {
       await smsDeletedRefsRepository.setContentHashes(backfill.tombstones).catch(() => undefined);
@@ -614,17 +731,23 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
     }
 
     scanned += page.length;
-    options.onProgress?.({ scanned, total });
+    // SMS pages report as before; an empty RCS page changes nothing to report.
+    if (source.kind === 'sms' || page.length > 0) options.onProgress?.({ scanned, total });
     const last = isLastPage(page.length, pageSize);
     cursor = nextCursor(page, cursor);
     // The raw page (address/body) goes out of scope here.
     if (last) {
-      completed = true;
-      break;
+      sourceIndex++;
+      if (sourceIndex >= sources.length) {
+        completed = true;
+        break;
+      }
+      source = sources[sourceIndex];
+      cursor = firstCursor(source.window);
     }
     await yieldToUi();
   }
-  await storeSmsBalanceSnapshots(balanceCandidates, deletedDecisionKeys, decisions, balanceOnlySet).catch(
+  await storeSmsBalanceSnapshots(balanceCandidates, deletedDecisionKeys, decisions, balanceOnlySet, balanceReceivedAt).catch(
     () => undefined,
   );
   const created = createdRows.length;
@@ -690,6 +813,15 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
       await useTransactionsStore.getState().setSmsLastSyncedAt(next);
     }
   }
+  // RCS catch-up: done once a pass from the sync start finished (a normal
+  // catch-up sync or a re-scan); pending again when an RCS read failed.
+  if (rcsFailed) {
+    if (rcsCatchUpState === RCS_CATCHUP_DONE) {
+      await settingsRepository.setValue(RCS_CATCHUP_KEY, RCS_CATCHUP_PENDING).catch(() => undefined);
+    }
+  } else if (completed && rcsCatchUpState !== RCS_CATCHUP_DONE && (rcsCatchUp || kind === 'rescan')) {
+    await settingsRepository.setValue(RCS_CATCHUP_KEY, RCS_CATCHUP_DONE).catch(() => undefined);
+  }
 
   if (resolvedUnparsed.length > 0) {
     await smsUnparsedRepository.resolveMany(resolvedUnparsed).catch(() => undefined);
@@ -748,7 +880,8 @@ export async function syncSms(options: SyncOptions = {}): Promise<SmsSyncResult>
         dates: group.items.map(item => Date.parse(item.occurredAt)),
       })),
       window,
-      completed,
+      // A failed RCS pass saw only part of the window: never prune on it.
+      completed && !rcsFailed,
     )
     .catch(() => undefined);
   await useNewAccountsStore.getState().refresh();

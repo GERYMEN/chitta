@@ -420,7 +420,8 @@ const makeStyles = (c: ColorTokens) =>
     shareAmount: { ...typography.headlineMd },
     shareDir: { ...typography.labelSm, marginTop: 2 },
     shareActions: { flexDirection: 'row', gap: spacing.sm, borderTopColor: c.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
-    shareAction: { flex: 1 },
+    // Uniform height: the ghost Delete (48) matches the brand settle button (56).
+    shareAction: { flex: 1, minHeight: 56 },
 
     historyRow: {
       flexDirection: 'row',

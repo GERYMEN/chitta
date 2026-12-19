@@ -3,7 +3,9 @@
  * wins), through the real sync path. SYNTHETIC inbox only (QA names, XX1234,
  * refs 000000000xxx, public sender codes).
  */
-import { syncSms } from '../syncSms';
+import { storeSmsBalanceSnapshots, syncSms } from '../syncSms';
+import { NO_SUGGESTION_DECISIONS } from '../smsSyncLogic';
+import { readSmsMessage } from '../parser/readSms';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { getDatabase } from '../../../data/db/connection';
 import { rowToAccount } from '../../../data/mappers/account.mapper';
@@ -115,6 +117,24 @@ describe('R6 sync snapshot', () => {
     await syncSms(RESCAN);
     expect(acc().smsBalanceMinor).toBe(800000);
     expect(acc().smsBalanceAt).toBe(new Date(T0 + 5000).toISOString());
+  });
+
+  it('the SMS that ARRIVED last wins, even when its body reports an older transaction date', async () => {
+    setup([acct({})]);
+    const parsed = (id: string, body: string) => readSmsMessage({ id, address: HDFC, body, date: T0 }).transaction!;
+    const earlier = parsed('1', 'Rs.200.00 debited from HDFC Bank A/c XX1234 to VPA qa.store@okqa (UPI 000000000001). Avl Bal Rs.5,000.00');
+    // Delivered a day later about a payment the template dates to the day before.
+    const late = {
+      ...parsed('2', 'Rs.100.00 debited from HDFC Bank A/c XX1234 to VPA qa.store@okqa (UPI 000000000002). Avl Bal Rs.9,000.00'),
+      occurredAt: new Date(T0 - DAY).toISOString(),
+    };
+    const receivedAt = new Map([
+      [earlier, T0],
+      [late, T0 + DAY],
+    ]);
+    await storeSmsBalanceSnapshots([late, earlier], new Set(), NO_SUGGESTION_DECISIONS, new Set(), receivedAt);
+    expect(acc().smsBalanceMinor).toBe(900000);
+    expect(acc().smsBalanceAt).toBe(new Date(T0 + DAY).toISOString());
   });
 
   it('never overwrites a NEWER stored snapshot with an older SMS', async () => {

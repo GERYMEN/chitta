@@ -72,9 +72,9 @@ export function BackupScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
-          Saves an encrypted copy of all your Tracker data — accounts, transactions, categories,
+          Saves an encrypted copy of all your Chittaa data — accounts, transactions, categories,
           rules, settings and activity — to a file you choose (Downloads, Drive or anywhere else).
-          Use it to move Tracker to a new phone or a new install.
+          Use it to move Chittaa to a new phone or a new install.
         </Text>
         <Text style={styles.meta} testID="backup-last-date">
           {lastBackupLabel(lastBackupAt)}

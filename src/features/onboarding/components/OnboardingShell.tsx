@@ -40,7 +40,7 @@ export function OnboardingShell({
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Text style={styles.brand}>Tracker</Text>
+        <Text style={styles.brand}>Chittaa</Text>
         <Text style={styles.skip} onPress={onSkip}>
           Skip Tour
         </Text>

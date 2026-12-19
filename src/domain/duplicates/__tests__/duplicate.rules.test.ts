@@ -10,6 +10,7 @@ import {
   findDuplicatePairs,
   hiddenDuplicatesOf,
   isDuplicateCandidate,
+  likelyDuplicatePendingIds,
   markDuplicate,
   orderedPairIds,
   restoreDuplicate,
@@ -235,3 +236,25 @@ describe('R5d T2 — same reference digest + type + amount', () => {
     expect(markDuplicate(a, noRef, at(DAY))).toBeNull();
   });
 });
+
+describe('likelyDuplicatePendingIds (bank-balance check)', () => {
+  it('approved + pending copy: the pending one is the likely duplicate', () => {
+    const pairs = findDuplicatePairs([tx('a'), tx('b', { status: 'pending', occurredAt: at(MIN) })], []);
+    expect([...likelyDuplicatePendingIds(pairs)]).toEqual(['b']);
+  });
+
+  it('two pending copies: only one is skipped, so the payment still counts once', () => {
+    const pairs = findDuplicatePairs(
+      [tx('a', { status: 'pending' }), tx('b', { status: 'pending', occurredAt: at(MIN) })],
+      [],
+    );
+    expect(likelyDuplicatePendingIds(pairs).size).toBe(1);
+  });
+
+  it('a pair the user marked "not a duplicate" skips nothing', () => {
+    const rows = [tx('a'), tx('b', { status: 'pending', occurredAt: at(MIN) })];
+    const pairs = findDuplicatePairs(rows, [{ aId: 'a', bId: 'b' }]);
+    expect(likelyDuplicatePendingIds(pairs).size).toBe(0);
+  });
+});
+

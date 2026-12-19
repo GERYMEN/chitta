@@ -49,10 +49,10 @@ object BackupCrypto {
   private val TAG_BYTES: Int = TAG_BITS / 8
 
   /** Not a Tracker backup (bad magic, bad header, too short). */
-  class NotBackupException : Exception("This file is not a Tracker backup")
+  class NotBackupException : Exception("This file is not a Chittaa backup")
 
   /** Made by a newer app (format version above FORMAT_VERSION). */
-  class TooNewException : Exception("This backup was made by a newer version of Tracker")
+  class TooNewException : Exception("This backup was made by a newer version of Chittaa")
 
   /** GCM tag check failed: wrong password OR a damaged file (indistinguishable). */
   class BadPasswordException : Exception("Wrong password or damaged file")

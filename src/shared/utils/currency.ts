@@ -23,6 +23,8 @@ export interface FormatRupeesOptions {
   showPaise?: boolean;
   /** Prefix "+" for positive amounts (incoming credit notation). Default: false. */
   showPositiveSign?: boolean;
+  /** Drop the "₹" (plain number, e.g. account balances "-2,500.00"). Default: false. */
+  hideSymbol?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export function formatRupeesPlain(
   amountMinor: number,
   options: FormatRupeesOptions = {},
 ): string {
-  const { showPaise = false, showPositiveSign = false } = options;
+  const { showPaise = false, showPositiveSign = false, hideSymbol = false } = options;
 
   const isNegative = amountMinor < 0;
   const absoluteMinor = Math.abs(amountMinor);
@@ -58,5 +60,5 @@ export function formatRupeesPlain(
   const paiseSuffix = showPaise ? `.${String(paise).padStart(2, '0')}` : '';
   const sign = isNegative ? '-' : showPositiveSign ? '+' : '';
 
-  return `${sign}₹${grouped}${paiseSuffix}`;
+  return `${sign}${hideSymbol ? '' : '₹'}${grouped}${paiseSuffix}`;
 }

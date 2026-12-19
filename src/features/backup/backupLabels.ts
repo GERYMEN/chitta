@@ -6,7 +6,7 @@ export const BACKUP_SAVED_MESSAGE = 'Backup saved';
 export const BACKUP_RESTORED_MESSAGE = 'Backup restored';
 export const FORGOT_PASSWORD_WARNING = "If you forget this password the backup can't be opened.";
 export const RESTORE_REPLACES_WARNING =
-  "Restoring replaces everything in Tracker on this phone with the backup. This can't be undone.";
+  "Restoring replaces everything in Chittaa on this phone with the backup. This can't be undone.";
 
 /** Settings row caption under "Back up data". */
 export function lastBackupLabel(lastBackupAt: string | null): string {
@@ -20,7 +20,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** Restore confirm dialog message. */
 export function restoreConfirmMessage(summary: BackupSummary): string {
   const date = formatDayMonthYear(new Date(summary.createdAt));
-  return `Replace all data in Tracker with this backup (${date}, ${plural(
+  return `Replace all data in Chittaa with this backup (${date}, ${plural(
     summary.transactions,
     'transaction',
   )}, ${plural(summary.accounts, 'account')})?`;

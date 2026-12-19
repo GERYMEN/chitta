@@ -22,6 +22,14 @@ interface SmsReaderNativeModule {
   ): Promise<SmsMessage[]>;
   countInboxSince(sinceMs: number): Promise<number>;
   readById(id: string): Promise<SmsMessage | null>;
+  /** RCS business messages (MMS store). Optional: absent on an older native build. */
+  readRcsBusinessPage?(
+    sinceMs: number,
+    beforeMs: number,
+    beforeId: number,
+    limit: number,
+  ): Promise<SmsMessage[]>;
+  countRcsBusinessSince?(sinceMs: number): Promise<number>;
 }
 
 const { SmsReader } = NativeModules as { SmsReader?: SmsReaderNativeModule };
@@ -54,8 +62,36 @@ export async function countInboxSince(sinceMs: number): Promise<number> {
 }
 
 /**
+ * One page of incoming RCS business messages: bank alerts sent as RCS
+ * ("verified business" chats in Google Messages). They are stored in the MMS
+ * store, never in the SMS inbox, and never fire SMS_RECEIVED. Same window,
+ * cursor contract and row shape as `readInboxPage`. Ids are "rcs-<mms _id>",
+ * and `beforeId` is that numeric MMS `_id` (see inboxPaging `cursorRowId`).
+ * Only rows whose sender is a business agent are returned; a person's RCS
+ * chat or MMS is never read. Bodies are for in-memory parsing only.
+ */
+export async function readRcsBusinessPage(
+  sinceMs: number,
+  beforeMs: number,
+  beforeId: number,
+  limit: number,
+): Promise<SmsMessage[]> {
+  const native = nativeModule();
+  if (typeof native.readRcsBusinessPage !== 'function') return [];
+  return native.readRcsBusinessPage(sinceMs, beforeMs, beforeId, limit);
+}
+
+/** COUNT of incoming RCS business messages with date >= sinceMs (no text is read). */
+export async function countRcsBusinessSince(sinceMs: number): Promise<number> {
+  const native = nativeModule();
+  if (typeof native.countRcsBusinessSince !== 'function') return 0;
+  return Number(await native.countRcsBusinessSince(sinceMs));
+}
+
+/**
  * Reads one SMS (any box) by its content-provider `_id`, or `null` if it no
- * longer exists. Used only for the on-demand "View original SMS" source view:
+ * longer exists. An "rcs-<id>" id reads that RCS business message instead.
+ * Used only for the on-demand "View original SMS" source view:
  * the result must stay in component state and never be stored or logged.
  */
 export async function readSmsById(id: string): Promise<SmsMessage | null> {

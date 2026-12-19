@@ -36,6 +36,9 @@ import { hiddenDuplicatesLabel } from '../../duplicates/duplicateLabels';
 import { MerchantHistoryChip } from '../../insights/components/MerchantHistoryChip';
 import { redactText, useRedacted } from '../../../shared/privacy/redaction';
 import { SplitSummary } from '../../iou/components/SplitSummary';
+import { rowBalanceFor } from '../../../domain/accounts/runningBalance';
+import { useRunningBalances } from '../hooks/useRunningBalances';
+import { balanceDiffNote, rowBalanceValue } from '../balanceText';
 
 export interface TransactionDetailContentProps {
   transaction: Transaction;
@@ -345,6 +348,20 @@ export function TransactionDetailContent({
   const toAccount = isTransfer
     ? accounts.find(a => a.id === transaction.transferAccountId)
     : undefined;
+  // R14: balance after this transaction, per side.
+  const runningBalances = useRunningBalances();
+  const fromBalance = useMemo(
+    () => rowBalanceFor(transaction, transaction.accountId, runningBalances, account),
+    [transaction, runningBalances, account],
+  );
+  const toBalance = useMemo(
+    () =>
+      isTransfer && transaction.transferAccountId
+        ? rowBalanceFor(transaction, transaction.transferAccountId, runningBalances, toAccount)
+        : null,
+    [isTransfer, transaction, runningBalances, toAccount],
+  );
+  const balanceDiff = fromBalance ? balanceDiffNote(fromBalance) : null;
   // R3b links (looked up live; ids only are stored on the rows).
   const hiddenDuplicate = isHiddenDuplicate(transaction);
   const isRefund = isLinkedRefund(transaction);
@@ -640,6 +657,37 @@ export function TransactionDetailContent({
         ) : (
           <DetailRow label="Account" value={accountDisplayLabel(account)} />
         )}
+        {fromBalance?.bankMinor != null ? (
+          <DetailRow
+            label="Bank balance"
+            value={rowBalanceValue(fromBalance, fromBalance.bankMinor)}
+            testID="detail-bank-balance"
+          />
+        ) : null}
+        {fromBalance?.trackedMinor != null ? (
+          <DetailRow
+            label={isTransfer ? 'From account balance' : 'Tracked balance'}
+            value={rowBalanceValue(fromBalance, fromBalance.trackedMinor, fromBalance.estimated)}
+            testID="detail-tracked-balance"
+          />
+        ) : null}
+        {toBalance?.trackedMinor != null ? (
+          <DetailRow
+            label="To account balance"
+            value={rowBalanceValue(toBalance, toBalance.trackedMinor, toBalance.estimated)}
+            testID="detail-to-balance"
+          />
+        ) : null}
+        {balanceDiff ? (
+          <Text style={styles.balanceDiff} testID="detail-balance-diff">
+            {balanceDiff}
+          </Text>
+        ) : null}
+        {fromBalance?.estimated || toBalance?.estimated ? (
+          <Text style={styles.balanceCaption} testID="detail-balance-estimated">
+            ~ Estimated: worked back from the balance you set for this account.
+          </Text>
+        ) : null}
         <DetailRow
           label="Date & Time"
           value={formatTransactionTimestamp(transaction.occurredAt)}
@@ -733,11 +781,19 @@ export function TransactionDetailContent({
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({
+  label,
+  value,
+  testID,
+}: {
+  label: string;
+  value: string;
+  testID?: string;
+}) {
   const pal = useColors();
   const styles = useMemo(() => makeStyles(pal), [pal]);
   return (
-    <View style={styles.detailRow}>
+    <View style={styles.detailRow} testID={testID}>
       <Text style={styles.detailLabel}>{label}</Text>
       <Text style={styles.detailValue} numberOfLines={2}>
         {value}
@@ -864,6 +920,16 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
     color: pal.onSurfaceVariant,
     fontStyle: 'italic',
   },
+  balanceDiff: {
+    ...typography.labelMd,
+    color: pal.pendingFg,
+    paddingVertical: spacing.xs,
+  },
+  balanceCaption: {
+    ...typography.labelSm,
+    color: pal.outline,
+    paddingVertical: spacing.xs,
+  },
   sourceFootnote: {
     ...typography.labelSm,
     color: pal.primary,
@@ -895,6 +961,8 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 48,
+    // Match the primary Approve button (56) so Approve / Edit / Reject are a
+    // uniform height instead of the ghost variant's shorter 48.
+    minHeight: 56,
   },
 });

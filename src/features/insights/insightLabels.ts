@@ -189,6 +189,52 @@ export function trendCaption(period: Period): string {
 
 export const PARTIAL_MONTH_FOOTNOTE = '* Partial month — still in progress, or only part of it is in this period.';
 
+/** Income compare pill: "↑ 12%" / "↓ 5%" period-on-period. */
+export function changePillLabel(ratio: number): string {
+  const pct = Math.round(Math.abs(ratio) * 100);
+  return `${ratio >= 0 ? '↑' : '↓'} ${pct}%`;
+}
+
+/** Subtext under INCOME: "vs ₹27,500 last mo" (previous equal-length window). */
+export function vsPreviousLabel(previousIncomeMinor: number): string {
+  return `vs ${formatRupeesFromMinor(previousIncomeMinor)} last`;
+}
+
+/** Subtext under SPENT: "84 txns logged". */
+export function txnCountLabel(count: number): string {
+  return `${count} txn${count === 1 ? '' : 's'} logged`;
+}
+
+/** Subtext under NET: "Deficit pace" (spending outpaces income) or "Surplus". */
+export function netPaceLabel(netMinor: number): string {
+  return netMinor < 0 ? 'Deficit pace' : 'Surplus';
+}
+
+/** Hero footer link: "Manage Categories (26)". */
+export function manageCategoriesLabel(count: number): string {
+  return `Manage Categories (${count})`;
+}
+
+/** Trends footer: "Average Burn: ₹32,140/mo". */
+export function averageBurnLabel(averageMinor: number): string {
+  return `Average Burn: ${formatRupeesFromMinor(averageMinor)}/mo`;
+}
+
+/** Trends highlight banner values: "Spent ₹37,228 · Income ₹30,804". */
+export function monthBannerValues(bucket: Pick<MonthBucket, 'spendMinor' | 'incomeMinor'>): string {
+  return `Spent ${formatRupeesFromMinor(bucket.spendMinor)} · Income ${formatRupeesFromMinor(bucket.incomeMinor)}`;
+}
+
+/** Bill nudge subtitle: "₹3,490 across Airtel & Netflix" / "… across 4 bills". */
+export function billNudgeSubtitle(totalMinor: number, payees: ReadonlyArray<string>, count: number): string {
+  const amount = formatRupeesFromMinor(totalMinor);
+  const named = payees.filter(p => p.trim() !== '').slice(0, 2);
+  if (named.length === 0) return `${amount} across ${count} bill${count === 1 ? '' : 's'}`;
+  const list = named.join(' & ');
+  const more = count > named.length ? ` +${count - named.length} more` : '';
+  return `${amount} across ${list}${more}`;
+}
+
 /** R4e donut legend: whole percent from the pie model; "<1%" for a sliver. */
 export function piePercentLabel(percent: number, share: number): string {
   if (percent > 0) return `${percent}%`;

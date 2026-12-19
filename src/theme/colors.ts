@@ -1,5 +1,6 @@
 /**
- * Color tokens — sourced from docs/DESIGN.md ("Vibrant Pulse Fintech").
+ * Color tokens — sourced from docs/DESIGN.md ("Vibrant Pulse Fintech"); the
+ * green family is the Chittaa brand green #13875C (logo / splash) and its tones.
  * Do not hard-code hex values inside feature components; read tokens via useColors().
  * R12: light + dark palettes share one key set (ColorTokens). Dark values are
  * derived Material-style counterparts (docs/DESIGN.md defines the light palette only).
@@ -16,20 +17,24 @@ export const lightColors = {
   surfaceVariant: '#dbe4ed',
 
   onSurface: '#141d23',
-  onSurfaceVariant: '#3c4b38',
+  onSurfaceVariant: '#3B4A42',
 
   inverseSurface: '#293138',
   inverseOnSurface: '#e9f2fb',
 
-  outline: '#6c7b67',
-  outlineVariant: '#bbcbb3',
+  outline: '#6A7B72',
+  outlineVariant: '#B8CBC0',
 
-  surfaceTint: '#006e14',
-  primary: '#006e14',
+  surfaceTint: '#13875C',
+  primary: '#13875C',
   onPrimary: '#ffffff',
-  primaryContainer: '#65df46',
-  onPrimaryContainer: '#00560e',
-  inversePrimary: '#2ae540',
+  // Logo green: brand buttons, avatar, accents (same in light + dark).
+  primaryContainer: '#13875C',
+  // Logo cream (the mark on the green logo).
+  onPrimaryContainer: '#F5F2E8',
+  // Text / icons on the logo green (brand buttons): white in both themes (4.5:1).
+  onBrand: '#FFFFFF',
+  inversePrimary: '#7FDDB1',
 
   secondary: '#5c5f62',
   onSecondary: '#ffffff',
@@ -46,10 +51,10 @@ export const lightColors = {
   errorContainer: '#ffdad6',
   onErrorContainer: '#93000a',
 
-  primaryFixed: '#73ff6f',
-  primaryFixedDim: '#2ae540',
-  onPrimaryFixed: '#002202',
-  onPrimaryFixedVariant: '#00530d',
+  primaryFixed: '#A8F5D0',
+  primaryFixedDim: '#7FDDB1',
+  onPrimaryFixed: '#002114',
+  onPrimaryFixedVariant: '#005236',
 
   secondaryFixed: '#e1e2e7',
   secondaryFixedDim: '#c5c6cb',
@@ -77,8 +82,9 @@ export const lightColors = {
   scrim: 'rgba(11, 14, 17, 0.72)',
 
   // Transaction state matrix (docs/DESIGN.md) — flat so it flips with the theme.
-  approvedFg: '#00A827',
-  approvedBg: '#E6F9EC',
+  // Darker logo green: 5.4:1 on approvedBg for small chip text.
+  approvedFg: '#0E6F4C',
+  approvedBg: '#E3F4EC',
   pendingFg: '#B7791F',
   pendingBg: '#FEF3C7',
   rejectedFg: '#6C757D',
@@ -109,20 +115,25 @@ export const darkColors: ColorTokens = {
   surfaceVariant: '#3c4b38',
 
   onSurface: '#dde3e9',
-  onSurfaceVariant: '#bbcbb3',
+  onSurfaceVariant: '#B8CBC0',
 
   inverseSurface: '#dde3e9',
   inverseOnSurface: '#293138',
 
-  outline: '#8a9a83',
-  outlineVariant: '#3c4b38',
+  outline: '#869A8F',
+  outlineVariant: '#3B4A42',
 
-  surfaceTint: '#2ae540',
-  primary: '#2ae540',
-  onPrimary: '#003907',
-  primaryContainer: '#65df46',
-  onPrimaryContainer: '#00560e',
-  inversePrimary: '#006e14',
+  surfaceTint: '#2FB37F',
+  // Brighter logo green (same hue as #13875C, readable on dark: 7:1).
+  primary: '#2FB37F',
+  onPrimary: '#003824',
+  // Logo green: brand buttons, avatar, accents (same in light + dark).
+  primaryContainer: '#13875C',
+  // Logo cream (the mark on the green logo).
+  onPrimaryContainer: '#F5F2E8',
+  // Text / icons on the logo green (brand buttons): white in both themes (4.5:1).
+  onBrand: '#FFFFFF',
+  inversePrimary: '#13875C',
 
   secondary: '#c5c6cb',
   onSecondary: '#2e3134',
@@ -139,10 +150,10 @@ export const darkColors: ColorTokens = {
   errorContainer: '#93000a',
   onErrorContainer: '#ffdad6',
 
-  primaryFixed: '#73ff6f',
-  primaryFixedDim: '#2ae540',
-  onPrimaryFixed: '#002202',
-  onPrimaryFixedVariant: '#00530d',
+  primaryFixed: '#A8F5D0',
+  primaryFixedDim: '#7FDDB1',
+  onPrimaryFixed: '#002114',
+  onPrimaryFixedVariant: '#005236',
 
   secondaryFixed: '#e1e2e7',
   secondaryFixedDim: '#c5c6cb',
@@ -166,8 +177,8 @@ export const darkColors: ColorTokens = {
 
   scrim: 'rgba(0, 0, 0, 0.72)',
 
-  approvedFg: '#4ade80',
-  approvedBg: '#10301c',
+  approvedFg: '#6EDBA8',
+  approvedBg: '#0F2E22',
   pendingFg: '#f5c76b',
   pendingBg: '#3a2c0c',
   rejectedFg: '#aab2ba',
@@ -205,7 +216,8 @@ export function chartSeriesColorsFor(c: ColorTokens): ReadonlyArray<string> {
   return [
     c.primary,
     c.tertiaryContainer,
-    c.primaryContainer,
+    // Not primaryContainer: in light mode it equals primary (two same slices).
+    c.primaryFixed,
     c.error,
     c.onTertiaryContainer,
     c.secondary,
@@ -223,7 +235,7 @@ export function chartOtherColorFor(c: ColorTokens): string {
  * keeps the same colour. Light pastel fill + readable dark-tone initials.
  */
 export const avatarColors: ReadonlyArray<{ bg: string; fg: string }> = [
-  { bg: '#DCFCE7', fg: '#047857' },
+  { bg: '#DDF3E9', fg: '#0F6E4B' }, // Chittaa brand emerald
   { bg: '#EDE9FE', fg: '#6D28D9' },
   { bg: '#DBEAFE', fg: '#1D4ED8' },
   { bg: '#FCE7F3', fg: '#BE185D' },

@@ -82,7 +82,7 @@ describe('R4e backup_restored audit + Activity', () => {
       metadata: { kind: 'backup_restored', counts: { transactions: 4 } },
       deletedSnapshot: null,
     });
-    expect(item.sentence).toBe('You restored Tracker from a backup');
+    expect(item.sentence).toBe('You restored Chittaa from a backup');
     expect(item.impact?.text).toBe('All data replaced · 4 transactions');
     expect(item.icon).toBe('database-import-outline');
   });

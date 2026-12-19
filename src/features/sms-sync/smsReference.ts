@@ -3,12 +3,13 @@ export interface SmsReference {
   dateMs: number;
 }
 
-const SMS_REFERENCE_PATTERN = /^sms-(\d+)-(\d+)$/;
+const SMS_REFERENCE_PATTERN = /^sms-((?:rcs-)?\d+)-(\d+)$/;
 
 /**
  * Parses the `sourceReferenceHash` the SMS parser writes
  * (`sms-${smsId}-${dateMs}`) back into its parts. Returns null for manual
- * transactions (null hash) or anything not in that exact format.
+ * transactions (null hash) or anything not in that exact format. An RCS
+ * business message keeps its "rcs-<id>" smsId (readSmsById reads it).
  */
 export function parseSmsReference(hash: string | null | undefined): SmsReference | null {
   if (!hash) return null;

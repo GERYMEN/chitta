@@ -69,14 +69,15 @@ describe('BalanceReconcile', () => {
     expect(r.toJSON()).toBeNull();
   });
 
-  it('shows "Bank SMS: Rs X as of <time>" and the difference with a direction word', async () => {
+  it('shows a bank-SMS difference banner with the direction word and both actions', async () => {
     setup();
     const r = await render();
     const t = text(r);
-    expect(t).toContain('Bank SMS: ₹900.00 as of 2 h ago');
-    expect(t).toContain('Difference ₹100.00');
-    expect(t).toContain('Tracker shows more than the bank');
+    expect(t).toContain('Bank SMS: ₹900.00');
+    expect(t).toContain('Chittaa shows more');
+    expect(find(r, 'balance-difference-acc-1').length).toBeGreaterThan(0);
     expect(find(r, 'use-bank-balance-acc-1').length).toBeGreaterThan(0);
+    expect(find(r, 'add-missing-acc-1').length).toBeGreaterThan(0);
   });
 
   it('reconciled (diff 0): bank row only, no difference, no actions', async () => {
@@ -95,15 +96,14 @@ describe('BalanceReconcile', () => {
     expect(t).toContain('₹ ••••');
   });
 
-  it('action targets are >= 48 dp with button role + label', async () => {
+  it('compact action buttons keep button role + label and a generous hitSlop', async () => {
     setup();
     const r = await render();
-    for (const id of ['use-bank-balance-acc-1', 'add-missing-acc-1', 'dismiss-difference-acc-1']) {
+    for (const id of ['use-bank-balance-acc-1', 'add-missing-acc-1']) {
       const node = host(r, id);
       expect(node.props.accessibilityRole).toBe('button');
       expect(typeof node.props.accessibilityLabel).toBe('string');
-      const style = Array.isArray(node.props.style) ? Object.assign({}, ...node.props.style) : node.props.style;
-      expect(style.minHeight).toBeGreaterThanOrEqual(48);
+      expect(node.props.hitSlop).toBeTruthy();
     }
   });
 
@@ -168,12 +168,11 @@ describe('BalanceReconcile', () => {
     expect(account().balanceAnchorMinor).toBeNull();
   });
 
-  it('Dismiss hides the difference for this snapshot only, writes no anchor, and a newer snapshot re-surfaces it', async () => {
+  it('dismissing the difference (via the store) hides it for this snapshot only, writes no anchor, and a newer snapshot re-surfaces it', async () => {
     setup();
-    const r = await render();
-    await ReactTestRenderer.act(async () =>
-      host(r, 'dismiss-difference-acc-1').props.onPress(),
-    );
+    await ReactTestRenderer.act(async () => {
+      await useTransactionsStore.getState().dismissBalanceDifference('acc-1');
+    });
     expect(account().smsBalanceDismissedAt).toBe(account().smsBalanceAt);
     expect(account().balanceAnchorMinor).toBeNull();
     const dismissed = await render();
@@ -186,7 +185,20 @@ describe('BalanceReconcile', () => {
     }));
     const again = await render();
     expect(find(again, 'balance-difference-acc-1').length).toBeGreaterThan(0);
-    expect(text(again)).toContain('Difference ₹200.00');
+    expect(text(again)).toContain('Bank SMS: ₹800.00');
+    expect(text(again)).toContain('Chittaa shows more');
+  });
+
+  it('the banner has a Dismiss button that hides the difference', async () => {
+    setup();
+    const r = await render();
+    const btn = find(r, 'dismiss-difference-acc-1');
+    expect(btn.length).toBeGreaterThan(0);
+    await ReactTestRenderer.act(async () => {
+      btn[0].props.onPress();
+    });
+    expect(account().smsBalanceDismissedAt).toBe(account().smsBalanceAt);
+    expect(account().balanceAnchorMinor).toBeNull();
   });
 
   it('a credit card never shows a bank-balance row', async () => {

@@ -8,14 +8,18 @@ import { PeriodRange } from '../../periods/period.types';
 import { normalizeMerchant } from '../../merchants/normalizeMerchant';
 import {
   approvedInRange,
+  averageBurnMinor,
   earliestApprovedAt,
   merchantHistory,
   monthKeyOf,
   monthlyTrend,
   OTHER_BREAKDOWN_KEY,
   pendingInRangeCount,
+  percentChange,
   periodTotals,
+  previousRange,
   spendByCategory,
+  spendTxnCount,
   startsBeforeRecords,
   topCategories,
   trendRange,
@@ -427,6 +431,52 @@ describe('partial-data notice and pending hint inputs', () => {
     expect(approvedInRange(FIXTURE, ONE_MONTH).map(t => t.id).sort()).toEqual(
       ['e1', 'e2', 'e3', 'e4', 'e6', 'i1', 'r1', 'r2', 't1'].sort(),
     );
+  });
+});
+
+describe('Vibrant Pulse redesign helpers', () => {
+  it('spendTxnCount counts approved spend rows (expense + linked refund) in range only', () => {
+    const rows = [
+      tx('e1', { type: 'expense', occurredAt: at(2026, 10, 2) }),
+      tx('e2', { type: 'expense', occurredAt: at(2026, 10, 3) }),
+      tx('p1', { type: 'expense', status: 'pending', occurredAt: at(2026, 10, 3) }),
+      tx('i1', { type: 'income', occurredAt: at(2026, 10, 4) }),
+      tx('old', { type: 'expense', occurredAt: at(2026, 9, 4) }),
+      tx('ref', {
+        type: 'income',
+        linkKind: 'refund',
+        linkedTransactionId: 'e1',
+        occurredAt: at(2026, 10, 5),
+      }),
+    ];
+    // e1, e2 and the linked refund; not the pending, the income, or the out-of-range one.
+    expect(spendTxnCount(rows, ONE_MONTH)).toBe(3);
+  });
+
+  it('previousRange is the equal-length window ending 1ms before the range', () => {
+    const prev = previousRange(ONE_MONTH);
+    expect(prev.to.getTime()).toBe(ONE_MONTH.from.getTime() - 1);
+    expect(ONE_MONTH.to.getTime() - ONE_MONTH.from.getTime()).toBe(
+      prev.to.getTime() - prev.from.getTime(),
+    );
+  });
+
+  it('percentChange is fractional; null without a positive baseline', () => {
+    expect(percentChange(112, 100)).toBeCloseTo(0.12);
+    expect(percentChange(90, 100)).toBeCloseTo(-0.1);
+    expect(percentChange(100, 0)).toBeNull();
+    expect(percentChange(100, -50)).toBeNull();
+  });
+
+  it('averageBurnMinor means only complete months (ignores partial), rounded', () => {
+    const buckets = [
+      { monthKey: '2026-08', incomeMinor: 0, spendMinor: 10000, partial: false },
+      { monthKey: '2026-09', incomeMinor: 0, spendMinor: 20001, partial: false },
+      { monthKey: '2026-10', incomeMinor: 0, spendMinor: 999999, partial: true },
+    ];
+    expect(averageBurnMinor(buckets)).toBe(15001); // (10000 + 20001) / 2, rounded
+    expect(averageBurnMinor([{ monthKey: '2026-10', incomeMinor: 0, spendMinor: 5, partial: true }])).toBe(0);
+    expect(averageBurnMinor([])).toBe(0);
   });
 });
 

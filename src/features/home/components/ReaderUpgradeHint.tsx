@@ -20,7 +20,7 @@ export function ReaderUpgradeHint({
     <View style={styles.card} testID="reader-upgrade-hint">
       <View style={styles.top}>
         <Icon name="message-text-clock-outline" size={20} color={c.primary} />
-        <Text style={styles.title}>Tracker reads bank SMS better now</Text>
+        <Text style={styles.title}>Chittaa reads bank SMS better now</Text>
       </View>
       <Text style={styles.body}>
         Re-read your messages to find transactions the old reader missed. Items already recorded

@@ -36,16 +36,16 @@ function input(overrides: Partial<FeedbackMessageInput> = {}): FeedbackMessageIn
 describe('feedback message builder (R4c)', () => {
   it('formats header, note and the device-only footer', () => {
     expect(buildFeedbackMessage(input())).toBe(
-      'Tracker feedback — Bug\nQA note: the chart overlaps\n\n' +
+      'Chittaa feedback — Bug\nQA note: the chart overlaps\n\n' +
         '— App v1.0 (1) · Android 14 · QaBrand QA Phone 1 · Screen: Home · 2026-11-01T10:20:30.000Z',
     );
-    expect(buildFeedbackMessage(input({ category: 'idea' }))).toMatch(/^Tracker feedback — Idea\n/);
-    expect(buildFeedbackMessage(input({ category: 'review' }))).toMatch(/^Tracker feedback — Review\n/);
+    expect(buildFeedbackMessage(input({ category: 'idea' }))).toMatch(/^Chittaa feedback — Idea\n/);
+    expect(buildFeedbackMessage(input({ category: 'review' }))).toMatch(/^Chittaa feedback — Review\n/);
   });
 
   it('an empty note drops its line; the note is trimmed and capped at 500', () => {
     expect(buildFeedbackMessage(input({ note: '   ' }))).toBe(
-      'Tracker feedback — Bug\n\n— App v1.0 (1) · Android 14 · QaBrand QA Phone 1 · Screen: Home · 2026-11-01T10:20:30.000Z',
+      'Chittaa feedback — Bug\n\n— App v1.0 (1) · Android 14 · QaBrand QA Phone 1 · Screen: Home · 2026-11-01T10:20:30.000Z',
     );
     const long = 'x'.repeat(FEEDBACK_NOTE_MAX + 50);
     const message = buildFeedbackMessage(input({ note: long }));

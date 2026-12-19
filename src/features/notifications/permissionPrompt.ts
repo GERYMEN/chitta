@@ -9,7 +9,7 @@ export function showNotificationsNotAllowed(reason: 'denied' | 'blocked'): void 
   }
   showDialog({
     title: 'Notifications are blocked',
-    message: 'To get reminders, open Settings and allow notifications for Tracker.',
+    message: 'To get reminders, open Settings and allow notifications for Chittaa.',
     icon: 'bell-off-outline',
     actions: [
       { label: 'Cancel', variant: 'ghost' },

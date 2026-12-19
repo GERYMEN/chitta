@@ -14,6 +14,12 @@ class SmsAutoReadModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun setEnabled(enabled: Boolean, promise: Promise) {
     SmsAutoReadPrefs.setEnabled(reactApplicationContext, enabled)
+    // RCS business messages never fire SMS_RECEIVED: arm / disarm the MMS-store watcher too.
+    if (enabled) {
+      RcsAutoReadJobService.ensureScheduled(reactApplicationContext)
+    } else {
+      RcsAutoReadJobService.cancel(reactApplicationContext)
+    }
     promise.resolve(enabled)
   }
 }

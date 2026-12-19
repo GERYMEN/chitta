@@ -33,15 +33,27 @@ type ReconcileAccount = Pick<
  */
 export function reconcileBalance(
   account: ReconcileAccount,
-  transactions: Parameters<typeof calculateBalance>[1],
+  transactions: ReadonlyArray<Parameters<typeof calculateBalance>[1][number] & { id?: string }>,
   accountId: string,
+  /**
+   * Pending rows NOT to count: the likely-duplicate side of a suggested pair
+   * (see likelyDuplicatePendingIds) — the bank counted that payment once.
+   */
+  skipPendingIds: ReadonlySet<string> = new Set(),
 ): BalanceReconciliation | null {
   if (account.smsBalanceMinor == null || account.smsBalanceAt == null) return null;
   if (isLiabilityAccount(account.type) || account.type === 'pay_later') return null;
   const asOfMs = Date.parse(account.smsBalanceAt);
+  // The bank figure already includes transactions still waiting in Pending
+  // (typically the one from this very SMS). Count them here — only for this
+  // comparison, never for the shown balance — or every sync shows a false
+  // difference and "Add missing" offers to record that transaction twice.
+  const counted = transactions.map(t =>
+    t.status === 'pending' && !(t.id != null && skipPendingIds.has(t.id)) ? { ...t, status: 'approved' as const } : t,
+  );
   const trackedMinor = calculateBalance(
     account,
-    transactions,
+    counted,
     accountId,
     Number.isNaN(asOfMs) ? undefined : asOfMs,
   );

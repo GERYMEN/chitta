@@ -374,6 +374,33 @@ describeSql('backup repository (real SQLite)', () => {
     expect(withReceipt.map(r => r.receipt_path)).toEqual(['qa-t2.jpg']);
   });
 
+  it('R14: a v17 backup has no sms_balance_minor on transactions; every row restores NULL', async () => {
+    const version = 17;
+    const tables = rowsAt(version);
+    expect(Object.keys(tables.transactions[0])).not.toContain('sms_balance_minor');
+    const payload = parseBackupJson(
+      JSON.stringify({ format: 1, app: APP, schemaVersion: version, createdAt: NOW.toISOString(), tables }),
+      CURRENT_SCHEMA_VERSION,
+    );
+    const target = freshDb();
+    await restoreInto(target, payload);
+    const rows = target.rows('transactions') as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(FULL_BACKUP_ROWS.transactions.length);
+    expect(rows.every(r => r.sms_balance_minor === null)).toBe(true);
+  });
+
+  it('R14: a current backup carries transactions.sms_balance_minor exactly', async () => {
+    const tables = rowsAt(CURRENT_SCHEMA_VERSION);
+    const payload = parseBackupJson(
+      JSON.stringify({ format: 1, app: APP, schemaVersion: CURRENT_SCHEMA_VERSION, createdAt: NOW.toISOString(), tables }),
+      CURRENT_SCHEMA_VERSION,
+    );
+    const target = freshDb();
+    await restoreInto(target, payload);
+    const withBalance = (target.rows('transactions') as Array<Record<string, unknown>>).filter(r => r.sms_balance_minor !== null);
+    expect(withBalance.map(r => [r.id, r.sms_balance_minor])).toEqual([['qa-t2', 4250000]]);
+  });
+
   it('R10: a current backup carries people + iou_shares rows exactly', async () => {
     const tables = rowsAt(CURRENT_SCHEMA_VERSION);
     expect(tables.people.length).toBeGreaterThan(0);

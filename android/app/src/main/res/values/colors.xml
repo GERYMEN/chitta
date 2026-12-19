@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chittaa brand green (logo / splash). Same as the launch clip's background. -->
+    <color name="brand_green">#13875C</color>
+</resources>

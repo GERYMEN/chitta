@@ -256,6 +256,11 @@ export function buildMeaningConversion(
       type: 'transfer',
       accountId: fromAccount,
       transferAccountId: toAccount,
+      // R14: the bank balance was reported for row.accountId; once the row
+      // lives on another account it would be shown against the wrong one.
+      // Not in the undo snapshot (that lands in audit metadata); a later
+      // "Re-read messages" refills it after an undo.
+      ...(fromAccount === row.accountId ? {} : { smsBalanceMinor: null }),
       categoryId: TRANSFER_CATEGORY_ID,
       linkedTransactionId: null,
       linkKind: null,

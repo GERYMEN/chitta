@@ -63,7 +63,7 @@ describe('backup payload', () => {
   it('a newer format or a newer schema → too_new with the update message', () => {
     expect(codeOf(() => validateBackupPayload({ ...payload(), format: 2 }, CURRENT))).toBe('too_new');
     expect(codeOf(() => validateBackupPayload({ ...payload(), schemaVersion: CURRENT + 1 }, CURRENT))).toBe('too_new');
-    expect(BACKUP_ERROR_MESSAGES.too_new).toBe('Backup is from a newer app — update Tracker first.');
+    expect(BACKUP_ERROR_MESSAGES.too_new).toBe('Backup is from a newer app — update Chittaa first.');
   });
 
   it('a table that existed at the backup schema but is missing → incomplete', () => {

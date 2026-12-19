@@ -41,7 +41,7 @@ export function ProfileSetupScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior="height">
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Text style={styles.brand}>Tracker</Text>
+            <Text style={styles.brand}>Chittaa</Text>
           </View>
           <View style={styles.stepRow}>
             <Text style={styles.stepLabel}>STEP 7 OF 9 · PROFILE</Text>

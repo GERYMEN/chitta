@@ -4,6 +4,27 @@ import { affectsBalance } from '../transactions/transaction.rules';
 import { redactLast4 } from '../../shared/privacy/redaction';
 
 /**
+ * Signed effect of ONE row on `accountId`'s balance, ignoring status/date
+ * (callers gate on those). income +, expense -, transfer - on its source and
+ * + on its destination, a self-transfer or an unrelated account 0. Shared by
+ * calculateBalance and the running-balance module so they cannot drift.
+ */
+export function balanceDelta(
+  t: Pick<Transaction, 'type' | 'amountMinor' | 'accountId'> &
+    Partial<Pick<Transaction, 'transferAccountId'>>,
+  accountId: string,
+): number {
+  if (t.type === 'transfer') {
+    // A transfer onto the same account is a no-op (never created; guarded anyway).
+    if (t.accountId === accountId && t.transferAccountId !== accountId) return -t.amountMinor;
+    if (t.transferAccountId === accountId && t.accountId !== accountId) return t.amountMinor;
+    return 0;
+  }
+  if (t.accountId !== accountId) return 0;
+  return t.type === 'income' ? t.amountMinor : -t.amountMinor;
+}
+
+/**
  * calculated_balance = anchor + approved_income - approved_expense for
  * approved transactions dated strictly AFTER the balance anchor
  * (docs/PROJECT.md §12). Pending and rejected transactions never affect it.
@@ -55,17 +76,7 @@ export function calculateBalance(
   for (const t of transactions) {
     const at = Date.parse(t.occurredAt);
     if (!affectsBalance(t) || !(at > anchorAtMs) || at > cutoffMs) continue;
-    if (t.type === 'transfer') {
-      // A transfer onto the same account is a no-op (never created; guarded anyway).
-      if (t.accountId === accountId && t.transferAccountId !== accountId) {
-        balance -= t.amountMinor;
-      } else if (t.transferAccountId === accountId && t.accountId !== accountId) {
-        balance += t.amountMinor;
-      }
-      continue;
-    }
-    if (t.accountId !== accountId) continue;
-    balance = t.type === 'income' ? balance + t.amountMinor : balance - t.amountMinor;
+    balance += balanceDelta(t, accountId);
   }
   return balance;
 }

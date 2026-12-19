@@ -97,6 +97,8 @@ export const BACKUP_TABLES: ReadonlyArray<BackupTableSpec> = [
       ref_digest: 9,
       // R11: sandbox receipt file NAME only (the image is never backed up).
       receipt_path: 16,
+      // R14: bank-reported balance in paise (a number, never SMS text).
+      sms_balance_minor: 18,
     },
   },
   {
