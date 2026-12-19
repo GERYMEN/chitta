@@ -1,97 +1,155 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+<p align="center">
+  <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="96" alt="Chittaa logo" />
+</p>
 
-# Getting Started
+<h1 align="center">Chittaa</h1>
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+<p align="center">
+  <b>Private, automatic money tracking for Android — built from the bank SMS already on your phone.</b><br/>
+  No bank login. No cloud. No sign-up. Your data never leaves your device.
+</p>
 
-## Step 1: Start Metro
+---
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## What is Chittaa?
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+In India, almost every bank transfer, card swipe, UPI payment and wallet top-up
+sends an SMS. Chittaa reads those messages **on your phone**, turns them into
+clean transactions, and builds a complete picture of your accounts, spending,
+bills and budgets — without ever sending your data anywhere.
 
-```sh
-# Using npm
-npm start
+Chittaa is also honest about what it is unsure of. New items land in a
+**Pending** queue with a confidence score and an explanation; nothing changes a
+balance until you approve it.
 
-# OR using Yarn
-yarn start
+## Features
+
+- **Automatic detection** — bank, credit card, UPI and wallet SMS (and RCS
+  business messages) become transactions, each with a confidence score.
+- **Every account in one place** — bank, card, wallet, cash and pay-later, with
+  the balance after every transaction.
+- **Bank balance check** — compares Chittaa's balance with the balance your bank
+  reports by SMS, explains any difference, and offers one-tap fixes (or dismiss).
+- **Understands money movement** — transfers between your own accounts,
+  refunds, card bill payments, ATM withdrawals and duplicate alerts, always as
+  suggestions you confirm, with undo.
+- **Bills and budgets** — upcoming bills, monthly spending caps, optional
+  reminders.
+- **IOUs** — split an expense and see who owes you and whom you owe.
+- **Tags and receipts** — automatic and custom tags, receipt photos.
+- **Insights** — spending by category, trends over time, merchant history.
+- **Security** — app lock (fingerprint / screen lock), Private mode that masks
+  amounts, screenshot blocking, encrypted backup and restore.
+- **Light and dark themes.**
+
+## Privacy by design
+
+| Promise | How |
+| --- | --- |
+| Nothing leaves the device | No backend, no analytics, no crash-reporting service, no network calls. |
+| SMS text is never stored | Messages are read live; only parsed fields and a one-way SHA-256 fingerprint (for de-duplication) are kept. |
+| Your backups are yours | Encrypted with your password, saved where you choose. |
+| Logs reveal nothing | Audit history keeps ids and numbers only — never message text, merchants or account numbers. |
+| You stay in control | Inferred items are suggestions; every change can be reviewed and undone. |
+
+## How it works
+
+```
+ Bank SMS / RCS on the phone
+            │  (read live, never stored)
+            ▼
+ ┌─────────────────────────┐    ┌──────────────────────────┐
+ │ Heuristic reader        │    │ Rules engine (templates) │
+ └────────────┬────────────┘    └─────────────┬────────────┘
+              └──────────► combine ◄──────────┘
+                     (disagreement → flagged)
+                              ▼
+        de-duplicate (content fingerprint + reference)
+                              ▼
+          Pending queue ──(you approve)──► Ledger
+                                              ▼
+        Accounts · balances · bills · budgets · insights
+                    (local SQLite database)
 ```
 
-## Step 2: Build and run your app
+## Tech stack
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+- **React Native** (New Architecture) + **TypeScript**
+- **SQLite** via `op-sqlite`, with additive, numbered migrations
+- **Zustand** for state, **React Navigation**, **React Hook Form**
+- **Kotlin** native modules for SMS/RCS reading, backup encryption,
+  notifications and app lock
+- **Jest** — close to 3,000 automated tests
 
-### Android
+## Getting started
 
-```sh
-# Using npm
-npm run android
+Chittaa is **Android only** (it needs Android SMS access).
 
-# OR using Yarn
-yarn android
-```
-
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
+**Requirements:** Node.js 22.11+, JDK 17, Android SDK (compile 37 / target 36 /
+min 24), and an Android phone with USB debugging or an emulator. New to React
+Native? Follow the official
+[environment setup guide](https://reactnative.dev/docs/set-up-your-environment)
+for Android first.
 
 ```sh
-bundle exec pod install
+git clone [repository link]
+cd [repository folder]
+npm install
+
+npm start          # Metro bundler
+npm run android    # build and install the debug app (in a second terminal)
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+Release build signed with the debug key (for your own phone):
 
 ```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
+cd android && ./gradlew assembleRelease -PtrackerDebugSigning
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+> An emulator has no bank SMS. To see SMS features, use a real phone — or the
+> synthetic messages used by the test suite.
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+### Checks
 
-## Step 3: Modify your app
+```sh
+npx tsc --noEmit     # type check
+npm run lint         # lint (0 errors expected)
+npx jest --silent    # tests
+```
 
-Now that you have successfully run the app, let's make changes!
+## Project structure
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+```
+src/
+  app/          app root, navigation
+  data/         SQLite schema, migrations, repositories
+  domain/       pure business rules (balances, transfers, duplicates, …)
+  features/     one folder per feature (accounts, transactions, sms-sync, …)
+  shared/       shared UI, formatting, privacy helpers
+  theme/        colours (light + dark), typography, spacing
+android/        native code (SMS/RCS, backup crypto, notifications)
+scripts/rules/  SMS rules generator and validator
+scripts/device/ safe test scripts for a real phone
+```
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+## Contributing
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+Contributions are welcome — bank coverage, bug fixes, performance,
+accessibility, design, docs and translations. Please read
+**[CONTRIBUTING.md](CONTRIBUTING.md)** first, especially the privacy rules:
+never put real names, numbers or SMS text in code, tests, issues or commits.
 
-## Congratulations! :tada:
+Good places to start: issues labelled **good first issue** and **help wanted**.
 
-You've successfully run and modified your React Native App. :partying_face:
+## Security
 
-### Now what?
+Found a security or privacy problem? Please **do not** open a public issue.
+Report it privately to **[security contact — to be added]**.
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+## License
 
-# Troubleshooting
+Chittaa is released under the [MIT License](LICENSE).
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+---
 
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+<p align="center">Made with 💚 for people who believe their financial data should stay theirs.</p>
