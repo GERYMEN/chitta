@@ -29,7 +29,7 @@ export interface ButtonProps {
 /**
  * Pill-shaped action button. Variants follow DESIGN.md §Components/Buttons:
  * - primary: obsidian fill, white label (56px) — the default CTA.
- * - brand: vibrant mint fill, obsidian label — high-importance actions.
+ * - brand: Chittaa logo-green fill, white label — high-importance actions.
  * - ghost: light tonal fill (48px) — secondary actions.
  * - destructive: error-container fill, error label — reject/delete.
  */
@@ -88,7 +88,8 @@ const makeVariantStyles = (
   },
   brand: {
     container: { backgroundColor: c.primaryContainer },
-    label: { color: c.obsidian },
+    // White, not the logo cream: 4.5:1 on the green for 16px labels.
+    label: { color: c.onBrand },
   },
   ghost: {
     container: { backgroundColor: c.surfaceContainerHigh },

@@ -41,6 +41,7 @@ const tx = (id: string, patch: BackupRow): BackupRow => ({
   sms_content_hash: null,
   ref_digest: null,
   receipt_path: null,
+  sms_balance_minor: null,
   ...patch,
 });
 
@@ -67,6 +68,7 @@ export const FULL_BACKUP_ROWS: BackupTables = {
       sms_content_hash: '0123456789abcdef0123456789abcdef',
       ref_digest: 'fedcba9876543210fedcba9876543210',
       receipt_path: 'qa-t2.jpg',
+      sms_balance_minor: 4250000,
     }),
     tx('qa-t3', { type: 'transfer', category_id: 'cat-transfer', transfer_account_id: 'acc-qa-2', bulk_batch_id: 'qa-batch' }),
     tx('qa-t4', { type: 'income', status: 'rejected', linked_transaction_id: 'qa-t3', link_kind: 'transfer_twin', source_type: 'sms', source_reference_hash: 'qa-hash-2', confidence_score: 92 }),

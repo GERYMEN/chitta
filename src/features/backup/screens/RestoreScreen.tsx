@@ -111,7 +111,7 @@ export function RestoreScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
-          Open a Tracker backup file (.trkbak) and enter the password it was saved with.
+          Open a Chittaa backup file (.trkbak) and enter the password it was saved with.
         </Text>
         <View style={styles.warning} accessible accessibilityLabel={RESTORE_REPLACES_WARNING}>
           <Icon name="alert-outline" size={20} color={c.onTertiaryContainer} />

@@ -132,9 +132,63 @@ class SmsReaderModule(reactContext: ReactApplicationContext) :
   }
 
   /**
+   * One page of incoming RCS business messages (see RcsBusinessMessages):
+   * same arguments, cursor contract and row shape as readInboxPage, with ids
+   * "rcs-<mms _id>" and `beforeId` the numeric MMS `_id` of the cursor row.
+   */
+  @ReactMethod
+  fun readRcsBusinessPage(sinceMs: Double, beforeMs: Double, beforeId: Double, limit: Double, promise: Promise) {
+    if (!hasReadSms()) {
+      promise.reject("E_SMS_PERMISSION_DENIED", "android.permission.READ_SMS has not been granted")
+      return
+    }
+    try {
+      val rows = RcsBusinessMessages.readPage(
+        reactApplicationContext.contentResolver,
+        sinceMs.toLong(),
+        beforeMs.toLong(),
+        beforeId.toLong(),
+        limit.toInt().coerceAtLeast(0),
+      )
+      val items: WritableArray = Arguments.createArray()
+      for (row in rows) items.pushMap(rcsRowMap(row))
+      promise.resolve(items)
+    } catch (e: Exception) {
+      promise.reject("E_SMS_READ_FAILED", "Failed to read business messages", e)
+    }
+  }
+
+  /** Number of incoming RCS business messages with date >= sinceMs. Reads no text. */
+  @ReactMethod
+  fun countRcsBusinessSince(sinceMs: Double, promise: Promise) {
+    if (!hasReadSms()) {
+      promise.reject("E_SMS_PERMISSION_DENIED", "android.permission.READ_SMS has not been granted")
+      return
+    }
+    try {
+      promise.resolve(
+        RcsBusinessMessages.countSince(reactApplicationContext.contentResolver, sinceMs.toLong()).toDouble(),
+      )
+    } catch (e: Exception) {
+      promise.reject("E_SMS_READ_FAILED", "Failed to count business messages", e)
+    }
+  }
+
+  private fun rcsRowMap(row: RcsBusinessMessages.Row): WritableMap {
+    val map: WritableMap = Arguments.createMap()
+    map.putString("id", RcsBusinessMessages.ID_PREFIX + row.mmsId)
+    map.putString("address", row.address)
+    map.putString("body", row.body)
+    map.putDouble("date", row.dateMs.toDouble())
+    return map
+  }
+
+  /**
    * Reads a single SMS (any box) by its `_id`. Resolves `{id, address, body,
    * date}` or `null` when no such message exists. The id is passed only as a
    * bound selection argument, never concatenated into the selection string.
+   * An "rcs-<id>" id reads that incoming RCS business message instead (null
+   * for anything that is not one).
    */
   @ReactMethod
   fun readById(id: String, promise: Promise) {
@@ -145,6 +199,17 @@ class SmsReaderModule(reactContext: ReactApplicationContext) :
         "E_SMS_PERMISSION_DENIED",
         "android.permission.READ_SMS has not been granted",
       )
+      return
+    }
+
+    if (id.startsWith(RcsBusinessMessages.ID_PREFIX)) {
+      try {
+        val mmsId = RcsBusinessMessages.mmsIdOf(id)
+        val row = if (mmsId == null) null else RcsBusinessMessages.readById(context.contentResolver, mmsId)
+        promise.resolve(row?.let { rcsRowMap(it) })
+      } catch (e: Exception) {
+        promise.reject("E_SMS_READ_FAILED", "Failed to read the business message", e)
+      }
       return
     }
 

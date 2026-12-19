@@ -40,4 +40,9 @@ describe('formatRupeesFromMinor', () => {
     expect(formatRupeesFromMinor(25075, { showPaise: true })).toBe('₹250.75');
     expect(formatRupeesFromMinor(25000, { showPaise: true })).toBe('₹250.00');
   });
+
+  it('hideSymbol: a plain signed number (account balances)', () => {
+    expect(formatRupeesFromMinor(-250000, { showPaise: true, hideSymbol: true })).toBe('-2,500.00');
+    expect(formatRupeesFromMinor(250000, { showPaise: true, hideSymbol: true })).toBe('2,500.00');
+  });
 });

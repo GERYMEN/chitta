@@ -224,8 +224,10 @@ describe('R5e — buildMeaningConversion / undoMeaningConversion', () => {
     const row = tx('i1', { type: 'income', accountId: 'paytm', status: 'approved', approvedAt: T });
     const c = buildMeaningConversion(row, 'bank', null, NOW, { approve: true })!;
     expect(c.transfer).toMatchObject({ accountId: 'bank', transferAccountId: 'paytm', status: 'approved', approvedAt: T });
+    // R14: the row moved account, so its bank balance is dropped (not restored by undo).
+    expect(c.transfer.smsBalanceMinor).toBeNull();
     const undone = undoMeaningConversion(c.transfer, null, c.previous, NOW)!;
-    expect({ ...undone.transfer, updatedAt: row.updatedAt }).toEqual(row);
+    expect({ ...undone.transfer, updatedAt: row.updatedAt }).toEqual({ ...row, smsBalanceMinor: null });
   });
 
   it('a stored rule (approve false) keeps a pending item pending', () => {

@@ -14,6 +14,7 @@ import {
 } from '../../../domain/accounts/accountReconcile';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { ReconcilePrefill } from '../../../app/navigation/routes';
+import { usePendingDuplicateIds } from '../hooks/usePendingDuplicateIds';
 
 /**
  * R6: the bank-SMS balance of an account, how far Tracker is from it, and the
@@ -36,7 +37,8 @@ export function BalanceReconcile({
 }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const result = reconcileBalance(account, transactions, account.id);
+  const skipPendingIds = usePendingDuplicateIds();
+  const result = reconcileBalance(account, transactions, account.id, skipPendingIds);
   if (!result) return null;
 
   const { bankMinor, diffMinor, asOf } = result;
@@ -69,86 +71,111 @@ export function BalanceReconcile({
     if (prefill) onAddMissing({ accountId: id, ...prefill });
   }
 
-  return (
-    <View style={styles.wrap} testID={`bank-sms-${id}`}>
-      <View style={styles.row}>
-        <Icon name="message-text-outline" size={16} color={c.outline} />
-        <Text style={styles.line}>
-          {`Bank SMS: ${formatRupeesFromMinor(bankMinor, { showPaise: true })} as of ${formatAsOf(
-            asOf,
-            now,
-          )}`}
+  const asOfLabel = formatAsOf(asOf, now);
+
+  // No difference → a plain muted one-liner (no warning banner).
+  if (!showDifference) {
+    return (
+      <View style={styles.plainRow} testID={`bank-sms-${id}`}>
+        <Icon name="message-text-outline" size={14} color={c.outline} />
+        <Text style={styles.plainLine} numberOfLines={1}>
+          {`Bank SMS: ${formatRupeesFromMinor(bankMinor, { showPaise: true })} · ${asOfLabel}`}
         </Text>
       </View>
+    );
+  }
 
-      {showDifference ? (
-        <View testID={`balance-difference-${id}`}>
-          <Text style={styles.difference}>
-            {`Difference ${formatRupeesFromMinor(Math.abs(diffMinor), { showPaise: true })} · Tracker shows ${
-              direction === 'higher' ? 'more' : 'less'
-            } than the bank`}
-          </Text>
-          <View style={styles.actions}>
-            <ActionButton
-              label="Use bank balance"
-              onPress={confirmUseBankBalance}
-              testID={`use-bank-balance-${id}`}
-            />
-            <ActionButton
-              label="Add missing transaction"
-              onPress={addMissing}
-              testID={`add-missing-${id}`}
-            />
-            <ActionButton
-              label="Dismiss"
-              onPress={() => {
-                useTransactionsStore.getState().dismissBalanceDifference(id).catch(() => undefined);
-              }}
-              testID={`dismiss-difference-${id}`}
-            />
-          </View>
-        </View>
-      ) : null}
+  // Difference → amber banner with the two actions.
+  return (
+    <View style={styles.banner} testID={`bank-sms-${id}`}>
+      <View style={styles.bannerLeft} testID={`balance-difference-${id}`}>
+        <Icon name="alert-outline" size={16} color={c.pendingFg} />
+        <Text style={styles.bannerText} numberOfLines={1}>
+          {`Bank SMS: ${formatRupeesFromMinor(bankMinor, { showPaise: true })} · Chittaa shows ${
+            direction === 'higher' ? 'more' : 'less'
+          }`}
+        </Text>
+      </View>
+      <View style={styles.bannerActions}>
+        <Pressable
+          onPress={confirmUseBankBalance}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+          style={({ pressed }) => [styles.useBank, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Use bank balance"
+          testID={`use-bank-balance-${id}`}>
+          <Text style={styles.useBankLabel}>Use bank</Text>
+        </Pressable>
+        <Pressable
+          onPress={addMissing}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+          style={({ pressed }) => [styles.addTxn, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Add missing transaction"
+          testID={`add-missing-${id}`}>
+          <Text style={styles.addTxnLabel}>+ Add txn</Text>
+        </Pressable>
+        {/* Hide this difference until the next bank SMS (D-e3): the bank figure
+            can be wrong or out of date, so the user is never forced to act. */}
+        <Pressable
+          onPress={() => {
+            useTransactionsStore.getState().dismissBalanceDifference(id).catch(() => undefined);
+          }}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+          style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss this difference"
+          testID={`dismiss-difference-${id}`}>
+          <Icon name="close" size={16} color={c.onSurfaceVariant} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
-function ActionButton({
-  label,
-  onPress,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  testID: string;
-}) {
-  const c = useColors();
-  const styles = useMemo(() => makeStyles(c), [c]);
-  return (
-    <Pressable
-      onPress={onPress}
-      style={styles.action}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID={testID}>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const makeStyles = (c: ColorTokens) => StyleSheet.create({
-  wrap: { gap: spacing.xs, marginTop: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  line: { ...typography.bodyMd, color: c.outline, flexShrink: 1 },
-  difference: { ...typography.labelMd, color: c.error },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
-  action: {
-    minHeight: 48,
-    minWidth: 48,
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
-    borderRadius: radii.full,
-    backgroundColor: c.surfaceContainer,
-  },
-  actionLabel: { ...typography.labelMd, color: c.onSurface },
-});
+const makeStyles = (c: ColorTokens) =>
+  StyleSheet.create({
+    plainRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm },
+    plainLine: { ...typography.labelMd, color: c.outline, flexShrink: 1 },
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.default,
+      backgroundColor: c.pendingBg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.pendingFg,
+    },
+    bannerLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    bannerText: { ...typography.labelMd, color: c.onSurface, flexShrink: 1 },
+    bannerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
+    useBank: {
+      height: 32,
+      paddingHorizontal: spacing.sm,
+      justifyContent: 'center',
+      borderRadius: radii.full,
+      backgroundColor: c.surfaceContainerLowest,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.outlineVariant,
+    },
+    useBankLabel: { ...typography.labelMd, color: c.onSurface },
+    addTxn: {
+      height: 32,
+      paddingHorizontal: spacing.sm,
+      justifyContent: 'center',
+      borderRadius: radii.full,
+      backgroundColor: c.tertiaryContainer,
+    },
+    addTxnLabel: { ...typography.labelMd, color: c.onTertiaryContainer },
+    dismiss: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radii.full,
+    },
+    pressed: { opacity: 0.7 },
+  });

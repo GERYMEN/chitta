@@ -41,6 +41,11 @@ export interface SenderInfo {
   /** Canonical institution id (normalizeAccountKey ids) or 'unknown'. */
   institution: string;
   institutionKind: InstitutionKind | null;
+  /**
+   * An RCS business agent (set only then). RCS has no promotional (-P) marker,
+   * so the reader asks even a listed bank's agent for an account / card mention.
+   */
+  rcs?: true;
 }
 
 interface SenderEntry {
@@ -226,6 +231,64 @@ const SENDER_PREFIXES: ReadonlyArray<readonly [string, SenderEntry]> = [
   ['AMEX', card('amex')],
 ];
 
+/**
+ * RCS Business Messaging agents ("verified business" chats in Google
+ * Messages). Banks now send many alerts this way instead of SMS; the reader
+ * takes them from the MMS store with the agent's address,
+ * "<brand>_<agent id>_agent@rbm.goog". That address is a public business ID,
+ * the same on every customer's phone (synthetic shape:
+ * "qa_bank_qa000000_agent@rbm.goog").
+ *
+ * A listed brand resolves to the SAME issuer's DLT header, so that issuer's
+ * templates and canonical id apply exactly as for its SMS. Brand slugs follow
+ * the agent's display name. Like SENDER_TABLE, this list is written from
+ * general knowledge and is best-effort. Only bank / card brands are listed
+ * ("…_BANK…", card issuers), so a bank's insurance, broking or fund arm is
+ * NOT mapped to the bank. An unlisted agent is read like any other
+ * unknown sender ('other': lower prior, needs an account / card mention),
+ * because RCS also carries promotions and has no -P marker.
+ */
+const RBM_ADDRESS_PATTERN = /^([A-Z0-9][A-Z0-9_.-]*)@RBM\.GOOG$/;
+
+const RBM_BRANDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^SBI_?CARDS?(?:_|$)/, 'SBICRD'],
+  [/^STATE_BANK_OF_INDIA(?:_|$)/, 'SBIBNK'],
+  [/^HDFC_BANK(?:_|$)/, 'HDFCBK'],
+  [/^ICICI_BANK(?:_|$)/, 'ICICIB'],
+  [/^AXIS_BANK(?:_|$)/, 'AXISBK'],
+  [/^KOTAK(?:_MAHINDRA)?_BANK(?:_|$)/, 'KOTAKB'],
+  [/^IDFC_FIRST_BANK(?:_|$)/, 'IDFCFB'],
+  [/^YES_BANK(?:_|$)/, 'YESBNK'],
+  [/^INDUSIND_BANK(?:_|$)/, 'INDUSB'],
+  [/^FEDERAL_BANK(?:_|$)/, 'FEDBNK'],
+  [/^AU_(?:SMALL_FINANCE_)?BANK(?:_|$)/, 'AUBANK'],
+  [/^RBL_BANK(?:_|$)/, 'RBLBNK'],
+  [/^BANK_OF_BARODA(?:_|$)/, 'BOBTXN'],
+  [/^PUNJAB_NATIONAL_BANK(?:_|$)/, 'PNBSMS'],
+  [/^CANARA_BANK(?:_|$)/, 'CANBNK'],
+  [/^UNION_BANK_OF_INDIA(?:_|$)/, 'UNIONB'],
+  [/^BANK_OF_INDIA(?:_|$)/, 'BOIIND'],
+  [/^INDIAN_OVERSEAS_BANK(?:_|$)/, 'IOBCHN'],
+  [/^INDIAN_BANK(?:_|$)/, 'INDBNK'],
+  [/^CENTRAL_BANK_OF_INDIA(?:_|$)/, 'CENTBK'],
+  [/^IDBI_BANK(?:_|$)/, 'IDBIBK'],
+  [/^(?:AMERICAN_EXPRESS|AMEX)(?:_|$)/, 'AMEXIN'],
+  [/^ONE_?CARD(?:_|$)/, 'ONECRD'],
+];
+
+/** An RCS business agent address → sender facts (the address itself is never returned). */
+function fromRbmAgent(local: string): SenderInfo {
+  const brand = local.replace(/_AGENT$/, '');
+  for (const [re, header] of RBM_BRANDS) {
+    if (!re.test(brand)) continue;
+    const entry = SENDER_TABLE[header];
+    if (entry) {
+      return { kind: 'known', header, suffix: null, institution: entry.institution, institutionKind: entry.kind, rcs: true };
+    }
+  }
+  return { kind: 'other', header: null, suffix: null, institution: 'unknown', institutionKind: null, rcs: true };
+}
+
 const DLT_PATTERN = /^([A-Z]{2})-([A-Z0-9]{3,9})(?:-([STPG]))?$/;
 const BARE_HEADER_PATTERN = /^[A-Z]{6}$/;
 const PHONE_PATTERN = /^\+?\d{10,13}$/;
@@ -264,6 +327,8 @@ function fromHeader(header: string, suffix: SenderInfo['suffix']): SenderInfo {
 /** Parse an SMS address into sender facts. Never returns the raw address. */
 export function parseSender(address: string | null | undefined): SenderInfo {
   const raw = (address ?? '').replace(/\s+/g, '').toUpperCase();
+  const rbm = RBM_ADDRESS_PATTERN.exec(raw);
+  if (rbm) return fromRbmAgent(rbm[1]);
   const dlt = DLT_PATTERN.exec(raw);
   if (dlt) {
     const header = dlt[2];

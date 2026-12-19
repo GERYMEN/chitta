@@ -15,6 +15,7 @@ import { CategoriesScreen } from '../../features/categories/screens/CategoriesSc
 import { UncategorisedScreen } from '../../features/categories/screens/UncategorisedScreen';
 import { ReviewScreen } from '../../features/review/screens/ReviewScreen';
 import { InsightsScreen } from '../../features/insights/screens/InsightsScreen';
+import { SettingsScreen } from '../../features/settings/screens/SettingsScreen';
 import { BackupScreen } from '../../features/backup/screens/BackupScreen';
 import { RestoreScreen } from '../../features/backup/screens/RestoreScreen';
 import { IgnoredAccountsScreen } from '../../features/sms-sync/screens/IgnoredAccountsScreen';
@@ -92,6 +93,7 @@ export function RootNavigator({ initialRouteName }: RootNavigatorProps) {
         component={InsightsScreen}
         options={{ presentation: 'card' }}
       />
+      <Stack.Screen name="Settings" component={SettingsScreen} options={{ presentation: 'card' }} />
       <Stack.Screen name="Backup" component={BackupScreen} options={{ presentation: 'card' }} />
       <Stack.Screen name="Restore" component={RestoreScreen} options={{ presentation: 'card' }} />
       <Stack.Screen

@@ -407,6 +407,13 @@ export const NUMBERED_MIGRATIONS: NumberedMigration[] = [
     version: 17,
     statements: ['ALTER TABLE iou_shares ADD COLUMN due_at TEXT'],
   },
+  {
+    // R14: the balance the bank SMS reported ("Avl Bal"), kept per transaction.
+    // Additive, nullable INTEGER paise: a number only, never SMS text. An older
+    // backup without the column restores sms_balance_minor = NULL.
+    version: 18,
+    statements: ['ALTER TABLE transactions ADD COLUMN sms_balance_minor INTEGER'],
+  },
 ];
 
 async function isApplied(database: DB, version: number): Promise<boolean> {

@@ -85,10 +85,10 @@ export function ProfileForm({
               value={field.value === 'auto'}
               onValueChange={on => field.onChange(on ? 'auto' : 'manual')}
               trackColor={{
-                true: c.primary,
+                true: c.primaryContainer,
                 false: c.surfaceContainerHigh,
               }}
-              thumbColor={c.surfaceContainerLowest}
+              thumbColor={c.onBrand}
               accessibilityLabel="Auto-approve"
               accessibilityRole="switch"
             />

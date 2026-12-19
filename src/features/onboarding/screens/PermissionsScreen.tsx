@@ -42,7 +42,7 @@ const PERMISSION_ROWS: PermissionRow[] = [
 const PRIVACY_POINTS = [
   {
     title: 'Zero OTP or Personal Text Access',
-    body: 'Tracker strictly filters for registered bank headers; personal contacts and 2FA OTP codes are discarded instantly.',
+    body: 'Chittaa strictly filters for registered bank headers; personal contacts and 2FA OTP codes are discarded instantly.',
   },
   {
     title: 'Local Phone Memory Execution',
@@ -97,7 +97,7 @@ export function PermissionsScreen() {
 
         <Text style={styles.headline}>Enable transaction detection.</Text>
         <Text style={styles.subtext}>
-          Tracker automatically detects income and expenses from bank and UPI notifications so
+          Chittaa automatically detects income and expenses from bank and UPI notifications so
           you never have to enter transactions manually.
         </Text>
 
@@ -118,8 +118,8 @@ export function PermissionsScreen() {
                 value={row.locked ? true : instantAlerts}
                 onValueChange={row.locked ? undefined : setInstantAlerts}
                 disabled={row.locked}
-                trackColor={{ true: c.primary, false: c.surfaceContainerHigh }}
-                thumbColor={c.surfaceContainerLowest}
+                trackColor={{ true: c.primaryContainer, false: c.surfaceContainerHigh }}
+                thumbColor={c.onBrand}
               />
             </View>
             <Text style={styles.permissionBody}>{row.description}</Text>

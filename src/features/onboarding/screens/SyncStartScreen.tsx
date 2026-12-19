@@ -56,7 +56,7 @@ export function SyncStartScreen() {
           Where should SMS sync start?
         </Text>
         <Text style={styles.subtext}>
-          Tracker only reads SMS from this point on. You can change it later in Settings.
+          Chittaa only reads SMS from this point on. You can change it later in Settings.
         </Text>
         <SyncStartOptions
           value={choice}

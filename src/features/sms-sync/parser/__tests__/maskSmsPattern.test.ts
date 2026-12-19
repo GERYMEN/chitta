@@ -64,7 +64,7 @@ describe('maskSmsPattern — properties over every fixture', () => {
       appVersion: '0.9.0-beta',
       parserVersion: 2,
     });
-    expect(msg.split('\n')[0]).toBe('Tracker SMS pattern — No amount found · App v0.9.0-beta · Parser v2');
+    expect(msg.split('\n')[0]).toBe('Chittaa SMS pattern — No amount found · App v0.9.0-beta · Parser v2');
     expect(msg).toContain('Sender: QABANK');
   });
 });

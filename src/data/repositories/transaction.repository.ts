@@ -40,6 +40,7 @@ const COLUMNS = [
   'sms_content_hash',
   'ref_digest',
   'receipt_path',
+  'sms_balance_minor',
   'created_at',
   'updated_at',
 ] as const;
@@ -90,6 +91,7 @@ export function buildTransaction(input: CreateTransactionInput): Transaction {
     smsContentHash: input.smsContentHash ?? null,
     refDigest: input.refDigest ?? null,
     receiptPath: input.receiptPath ?? null,
+    smsBalanceMinor: input.smsBalanceMinor ?? null,
     createdAt: now,
     updatedAt: now,
   };
@@ -136,6 +138,11 @@ async function update(
     ...patch,
     updatedAt: new Date().toISOString(),
   };
+  // R14: the bank balance belongs to the account the SMS reported it for;
+  // a row moved to another account (edit, mark-as-transfer) drops it.
+  if (patch.accountId !== undefined && patch.accountId !== existing.accountId) {
+    updated.smsBalanceMinor = null;
+  }
 
   await getDatabase().transaction(async tx => {
     await updateTransactionTx(tx, updated);
@@ -260,6 +267,31 @@ async function setContentHashes(
 }
 
 /**
+ * R14 backfill: store the bank-reported balance (paise) on rows that have none
+ * (recorded before R14, or restored from an older backup) when a sync sees the
+ * same SMS again. ONE db.transaction; only sms_balance_minor changes and only
+ * where it is still NULL (never overwrites; no updated_at, no audit). Skips
+ * non-integer / negative values. Returns how many rows were actually updated.
+ */
+async function setSmsBalances(
+  rows: ReadonlyArray<{ id: string; smsBalanceMinor: number }>,
+): Promise<number> {
+  const valid = rows.filter(r => Number.isInteger(r.smsBalanceMinor) && r.smsBalanceMinor >= 0);
+  if (valid.length === 0) return 0;
+  let updated = 0;
+  await getDatabase().transaction(async tx => {
+    for (const row of valid) {
+      const result = await tx.execute(
+        'UPDATE transactions SET sms_balance_minor = ? WHERE id = ? AND sms_balance_minor IS NULL',
+        [row.smsBalanceMinor, row.id],
+      );
+      updated += result.rowsAffected ?? 0;
+    }
+  });
+  return updated;
+}
+
+/**
  * R11: set / clear the receipt file name (sandbox name only, never a path or
  * uri) + 'receipt_added' / 'receipt_removed' audit (transaction id only), in
  * ONE transaction. No updated_at change: a receipt is not a money edit.
@@ -290,4 +322,5 @@ export const transactionRepository = {
   delete: remove,
   setCategories,
   setContentHashes,
+  setSmsBalances,
 };

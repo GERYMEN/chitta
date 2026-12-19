@@ -31,6 +31,7 @@ const transaction: Transaction = {
   smsContentHash: null,
   refDigest: null,
   receiptPath: null,
+  smsBalanceMinor: null,
   createdAt: '2026-10-01T19:32:05.000Z',
   updatedAt: '2026-10-01T19:32:05.000Z',
 };
@@ -217,5 +218,17 @@ describe('R11 receipt_path column', () => {
     const old = { ...row } as Record<string, unknown>;
     delete old.receipt_path;
     expect(rowToTransaction(old as never).receiptPath).toBeNull();
+  });
+});
+
+describe('R14 sms_balance_minor column', () => {
+  it('round-trips the bank-reported balance; an old row without the column maps to null', () => {
+    const withBalance = { ...transaction, smsBalanceMinor: 4250000 };
+    const row = transactionToRow(withBalance);
+    expect(row.sms_balance_minor).toBe(4250000);
+    expect(rowToTransaction(row)).toEqual(withBalance);
+    const old = { ...row } as Record<string, unknown>;
+    delete old.sms_balance_minor;
+    expect(rowToTransaction(old as never).smsBalanceMinor).toBeNull();
   });
 });

@@ -284,6 +284,8 @@ interface TransactionsState {
    * audit, no other field — see transactionRepository.setContentHashes).
    */
   backfillSmsContentHashes: (rows: ReadonlyArray<{ id: string; smsContentHash: string }>) => Promise<void>;
+  /** R14: fill a missing bank balance on re-read rows (number only; no audit, no updatedAt). */
+  backfillSmsBalances: (rows: ReadonlyArray<{ id: string; smsBalanceMinor: number }>) => Promise<void>;
   /** R2: "Always use <category> for <merchant>" — audited 'rule_saved'. */
   saveMerchantRule: (
     merchantName: string,
@@ -1106,6 +1108,19 @@ export const useTransactionsStore = create<TransactionsState>((set, get) => {
     set(state => ({
       transactions: state.transactions.map(t =>
         byId.has(t.id) ? { ...t, smsContentHash: byId.get(t.id) ?? null } : t,
+      ),
+    }));
+  },
+
+  backfillSmsBalances: async rows => {
+    if (rows.length === 0) return;
+    await transactionRepository.setSmsBalances(rows);
+    const byId = new Map(rows.map(row => [row.id, row.smsBalanceMinor]));
+    set(state => ({
+      transactions: state.transactions.map(t =>
+        byId.has(t.id) && t.smsBalanceMinor == null
+          ? { ...t, smsBalanceMinor: byId.get(t.id) ?? null }
+          : t,
       ),
     }));
   },

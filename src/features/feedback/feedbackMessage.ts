@@ -66,7 +66,7 @@ export function versionBadge(versionName: string, versionCode: number): string {
  */
 export function buildFeedbackMessage(input: FeedbackMessageInput): string {
   const note = clampNote(input.note).trim();
-  const head = `Tracker feedback — ${categoryLabel(input.category)}`;
+  const head = `Chittaa feedback — ${categoryLabel(input.category)}`;
   const footer = [
     `— App ${versionBadge(input.versionName, input.versionCode)}`,
     `Android ${input.androidRelease || '?'}`,
@@ -126,4 +126,4 @@ export function shareFallbackChain(hasScreenshot: boolean): ShareStep[] {
 export const FEEDBACK_THANKS = 'Thanks — feedback ready in WhatsApp';
 export const SCREENSHOT_CAPTION = '✓ Screenshot (auto-captured, amounts hidden)';
 export const NOTE_PLACEHOLDER =
-  'What happened, or what would make Tracker better? Steps to reproduce help a lot.';
+  'What happened, or what would make Chittaa better? Steps to reproduce help a lot.';

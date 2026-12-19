@@ -65,6 +65,15 @@ export interface Transaction {
    * missing file (restore on a new phone): the UI handles that.
    */
   receiptPath?: string | null;
+  /**
+   * R14: the account balance (paise) the bank SMS for this row reported right
+   * after it ("Avl Bal Rs X"). A number only — never SMS text. Null when the
+   * SMS gave none, the row is manual, the account is a card / pay-later (its
+   * "balance" is available credit, not a ledger figure), or one SMS produced
+   * several rows (the figure is after all of them). Display + comparison
+   * only: it never changes a balance.
+   */
+  smsBalanceMinor?: number | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -8,3 +8,4 @@ export * from './Dialog';
 export * from './Slider';
 export * from './Snackbar';
 export * from './HeaderBackButton';
+export * from './SettingsGroup';

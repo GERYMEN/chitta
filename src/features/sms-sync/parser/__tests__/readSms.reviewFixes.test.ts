@@ -225,3 +225,37 @@ describe('U8 — numeric senders', () => {
     expect(r.transaction!.confidenceScore).toBeLessThanOrEqual(80);
   });
 });
+
+describe('balance figure: zero kept, debit (overdrawn) balance negative', () => {
+  const bal = (tail: string) =>
+    read(`Rs.500.00 debited from A/c XX1234 to QA PAYEE on 01-11-26. ${tail}`).transaction?.balanceMinor;
+
+  it('an emptied account reports 0, not "no balance"', () => {
+    expect(bal('Avl Bal Rs 0.00')).toBe(0);
+    expect(bal('Avl Bal: INR 0')).toBe(0);
+  });
+
+  it('"Dr" after the balance = overdrawn (negative)', () => {
+    expect(bal('Bal Rs.1,234.50 Dr')).toBe(-123450);
+    expect(bal('Avl Bal Rs.1,234.50 (Dr)')).toBe(-123450);
+    expect(bal('Avl Bal Rs.1,234.50 DR.')).toBe(-123450);
+  });
+
+  it('a minus glued after the figure = overdrawn', () => {
+    expect(bal('Avl Bal Rs 1,234.50-')).toBe(-123450);
+    expect(bal('Avl Bal Rs 1,234.50-.')).toBe(-123450);
+  });
+
+  it('separators are never read as a sign', () => {
+    expect(bal('Avl Bal:-Rs.1,234.50')).toBe(123450);
+    expect(bal('Avl Bal Rs 1,234.50-QA BANK')).toBe(123450);
+    expect(bal('Avl Bal Rs 1,234.50 Cr')).toBe(123450);
+    expect(bal('Avl Bal Rs 1,234.50. Dear customer, call 1800')).toBe(123450);
+  });
+
+  it('the transaction amount itself never becomes negative or zero', () => {
+    const t = read('Rs.500.00 debited from A/c XX1234 to QA PAYEE on 01-11-26. Avl Bal Rs 0.00').transaction!;
+    expect(t.amountMinor).toBe(50000);
+  });
+});
+

@@ -190,7 +190,7 @@ export function sharePatternMessage(input: {
   parserVersion: number;
 }): string {
   return [
-    `Tracker SMS pattern — ${input.reasonLabel} · App v${input.appVersion} · Parser v${input.parserVersion}`,
+    `Chittaa SMS pattern — ${input.reasonLabel} · App v${input.appVersion} · Parser v${input.parserVersion}`,
     `Sender: ${input.pattern.sender}`,
     input.pattern.text,
   ].join('\n');

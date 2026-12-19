@@ -25,7 +25,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'welcome',
     headline: 'Your money, automatically tracked.',
     subtext:
-      'Tracker catches your income and expenses from SMS & UPI notifications. You stay in control by approving every single entry before it’s saved.',
+      'Chittaa catches your income and expenses from SMS & UPI notifications. You stay in control by approving every single entry before it’s saved.',
     ctaLabel: 'Get Started',
   },
   {

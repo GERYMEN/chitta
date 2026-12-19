@@ -53,7 +53,7 @@ jest.mock('../../../data/repositories/settings.repository', () => ({
 import { BackupScreen } from '../screens/BackupScreen';
 import { RestoreScreen } from '../screens/RestoreScreen';
 import { OnboardingScreen } from '../../onboarding/screens/OnboardingScreen';
-import { ProfileSettingsSheet } from '../../profile/components/ProfileSettingsSheet';
+import { SettingsScreen } from '../../settings/screens/SettingsScreen';
 import { useBackupStore } from '../backupStore';
 import { useSyncRunStore } from '../../sms-sync/syncRunner';
 
@@ -180,7 +180,7 @@ describe('RestoreScreen', () => {
       opened = byTestId(r, 'restore-open').props.onPress();
     });
     const dialog = useDialogStore.getState().current!;
-    expect(dialog.message).toBe('Replace all data in Tracker with this backup (1 Nov 2026, 4 transactions, 2 accounts)?');
+    expect(dialog.message).toBe('Replace all data in Chittaa with this backup (1 Nov 2026, 4 transactions, 2 accounts)?');
     expect(dialog.actions.map(a => a.variant)).toEqual(['ghost', 'destructive']);
     await ReactTestRenderer.act(async () => {
       useDialogStore.getState().press(dialog.actions[1]);
@@ -219,7 +219,7 @@ describe('RestoreScreen', () => {
 
     mockService.pickBackup.mockRejectedValueOnce(new BackupError('not_backup'));
     await press(r, 'restore-pick');
-    expect(texts(r)).toContain('This file is not a Tracker backup, or it is damaged.');
+    expect(texts(r)).toContain('This file is not a Chittaa backup, or it is damaged.');
 
     mockService.pickBackup.mockResolvedValueOnce(PICKED);
     await press(r, 'restore-pick');
@@ -250,28 +250,14 @@ describe('entry points', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Restore', { fromOnboarding: true });
   });
 
-  it('settings sheet: "Back up data" with the last backup date + "Restore from backup"', async () => {
+  it('Settings screen: "Back up data" with the last backup date + "Restore from backup" navigate', async () => {
     mockSettings.last_backup_at = new Date(2026, 9, 30, 12).toISOString();
-    const onOpenBackup = jest.fn();
-    const onOpenRestore = jest.fn();
-    const r = await render(
-      <ProfileSettingsSheet
-        visible
-        onClose={jest.fn()}
-        onOpenActivity={jest.fn()}
-        onOpenCategories={jest.fn()}
-        onScanGap={jest.fn()}
-        onOpenBackup={onOpenBackup}
-        onOpenRestore={onOpenRestore}
-      />,
-    );
+    mockNavigate.mockClear();
+    const r = await render(<SettingsScreen />);
     expect(texts(r)).toContain('Last backup: 30 Oct 2026');
-    expect(byTestId(r, 'settings-backup-row').props.accessibilityLabel).toBe(
-      'Back up data. Last backup: 30 Oct 2026',
-    );
     await press(r, 'settings-backup-row');
     await press(r, 'settings-restore-row');
-    expect(onOpenBackup).toHaveBeenCalled();
-    expect(onOpenRestore).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('Backup');
+    expect(mockNavigate).toHaveBeenCalledWith('Restore');
   });
 });

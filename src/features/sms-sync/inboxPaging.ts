@@ -22,6 +22,23 @@ export interface InboxCursor {
   beforeId: number;
 }
 
+/**
+ * RCS business messages (bank alerts sent as RCS, read from the MMS store)
+ * carry the id "rcs-<mms _id>". They page in their own pass with the same
+ * contract, so the cursor id is the numeric part.
+ */
+export const RCS_ID_PREFIX = 'rcs-';
+
+/** The provider `_id` behind a row id: "123" -> 123, "rcs-45" -> 45. */
+export function cursorRowId(id: string): number {
+  return Number(id.startsWith(RCS_ID_PREFIX) ? id.slice(RCS_ID_PREFIX.length) : id);
+}
+
+/** True for an RCS business-message row id. */
+export function isRcsRowId(id: string): boolean {
+  return id.startsWith(RCS_ID_PREFIX);
+}
+
 export interface PagedRow {
   id: string;
   date: number;
@@ -35,7 +52,7 @@ export function firstCursor(window: SyncWindow): InboxCursor {
 export function nextCursor(page: ReadonlyArray<PagedRow>, previous: InboxCursor): InboxCursor {
   const last = page[page.length - 1];
   if (!last) return previous;
-  return { beforeMs: last.date, beforeId: Number(last.id) };
+  return { beforeMs: last.date, beforeId: cursorRowId(last.id) };
 }
 
 /** A short page is the last one. */
@@ -45,7 +62,7 @@ export function isLastPage(pageLength: number, limit: number): boolean {
 
 /** TS copy of the native selection (used by the fake inbox in tests). */
 export function rowMatchesPage(row: PagedRow, sinceMs: number, cursor: InboxCursor): boolean {
-  const id = Number(row.id);
+  const id = cursorRowId(row.id);
   return (
     row.date >= sinceMs &&
     (row.date < cursor.beforeMs || (row.date === cursor.beforeMs && id < cursor.beforeId))
@@ -55,5 +72,5 @@ export function rowMatchesPage(row: PagedRow, sinceMs: number, cursor: InboxCurs
 /** TS copy of the native order: date DESC, _id DESC. */
 export function compareRowsDesc(a: PagedRow, b: PagedRow): number {
   if (a.date !== b.date) return b.date - a.date;
-  return Number(b.id) - Number(a.id);
+  return cursorRowId(b.id) - cursorRowId(a.id);
 }

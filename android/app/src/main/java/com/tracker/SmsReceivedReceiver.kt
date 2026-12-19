@@ -23,6 +23,8 @@ class SmsReceivedReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
     if (!SmsAutoReadPrefs.isEnabled(context)) return
+    // Re-arm the RCS business-message watcher (content-trigger jobs do not survive a reboot).
+    RcsAutoReadJobService.ensureScheduled(context)
     try {
       context.startService(Intent(context, SmsAutoReadService::class.java))
     } catch (e: IllegalStateException) {

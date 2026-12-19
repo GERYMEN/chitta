@@ -1,6 +1,14 @@
 import {
+  averageBurnLabel,
+  billNudgeSubtitle,
   categoryBarA11yLabel,
   categoryBarDetail,
+  changePillLabel,
+  manageCategoriesLabel,
+  monthBannerValues,
+  netPaceLabel,
+  txnCountLabel,
+  vsPreviousLabel,
   formatDayMonthYear,
   formatMonthYear,
   merchantChipLabel,
@@ -91,5 +99,30 @@ describe('R4 insight labels', () => {
     expect(trendSpanLabel([])).toBe('');
     expect(trendCaption('1M')).toBe('This month and the 2 months before it, for context');
     expect(trendCaption('1Y')).toBe('Month by month, last 12 months');
+  });
+
+  it('redesign strip / trend / nudge labels', () => {
+    expect(changePillLabel(0.12)).toBe('↑ 12%');
+    expect(changePillLabel(-0.047)).toBe('↓ 5%');
+    expect(changePillLabel(0)).toBe('↑ 0%');
+    expect(vsPreviousLabel(2750000)).toBe('vs ₹27,500 last');
+    expect(txnCountLabel(84)).toBe('84 txns logged');
+    expect(txnCountLabel(1)).toBe('1 txn logged');
+    expect(netPaceLabel(-642400)).toBe('Deficit pace');
+    expect(netPaceLabel(500)).toBe('Surplus');
+    expect(manageCategoriesLabel(26)).toBe('Manage Categories (26)');
+    expect(averageBurnLabel(3214000)).toBe('Average Burn: ₹32,140/mo');
+    expect(monthBannerValues({ spendMinor: 3722800, incomeMinor: 3080400 })).toBe(
+      'Spent ₹37,228 · Income ₹30,804',
+    );
+  });
+
+  it('billNudgeSubtitle names up to two payees, else a count', () => {
+    expect(billNudgeSubtitle(349000, ['Airtel', 'Netflix'], 2)).toBe('₹3,490 across Airtel & Netflix');
+    expect(billNudgeSubtitle(349000, ['Airtel', 'Netflix', 'Jio'], 3)).toBe(
+      '₹3,490 across Airtel & Netflix +1 more',
+    );
+    expect(billNudgeSubtitle(120000, [], 4)).toBe('₹1,200 across 4 bills');
+    expect(billNudgeSubtitle(120000, ['  '], 1)).toBe('₹1,200 across 1 bill');
   });
 });

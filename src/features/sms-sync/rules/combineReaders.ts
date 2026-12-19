@@ -67,6 +67,10 @@ function mergeAgreeing(rule: ParsedSmsTransaction, reader: ParsedSmsTransaction)
       ? { counterpartyLastFour: rule.counterpartyLastFour ?? reader.counterpartyLastFour }
       : {}),
     ...(rule.moneyHint ?? reader.moneyHint ? { moneyHint: rule.moneyHint ?? reader.moneyHint } : {}),
+    // R14: keep the reader's "Avl Bal" when the agreeing rule found none.
+    ...(rule.balanceMinor ?? reader.balanceMinor) != null
+      ? { balanceMinor: (rule.balanceMinor ?? reader.balanceMinor) as number }
+      : {},
     // R5e: the wallet a bank debit loaded / a 3-digit counterparty mask.
     ...(rule.counterpartyInstitution ?? reader.counterpartyInstitution
       ? { counterpartyInstitution: rule.counterpartyInstitution ?? reader.counterpartyInstitution }

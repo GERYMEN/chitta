@@ -1,6 +1,6 @@
 import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, ToastAndroid, View } from 'react-native';
-import { Icon } from '../../../shared/icons';
+import { SettingsRow, RowDivider } from '../../../shared/ui';
 import { radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
 import { NotificationSettings } from '../../../domain/notifications/notifications.rules';
 import {
@@ -63,25 +63,27 @@ export function NotificationSettingsRows({ visible }: { visible: boolean }) {
 
   return (
     <>
-      {ROWS.map(row => {
+      {ROWS.map((row, index) => {
         const on = settings[row.field];
         return (
           <View key={row.key}>
-            <View style={styles.row} testID={`settings-notif-${row.id}-row`}>
-              <View style={styles.icon}>
-                <Icon name={row.icon} size={20} color={c.onSurfaceVariant} />
-              </View>
-              <View style={styles.text}>
-                <Text style={styles.title}>{row.title}</Text>
-                <Text style={styles.caption}>{row.caption}</Text>
-              </View>
-              <Switch
-                value={on}
-                onValueChange={next => onToggle(row.key, next)}
-                accessibilityLabel={`${row.title}. ${on ? 'On' : 'Off. Turn on'}`}
-                testID={`settings-notif-${row.id}-switch`}
-              />
-            </View>
+            {index > 0 ? <RowDivider /> : null}
+            <SettingsRow
+              icon={row.icon}
+              title={row.title}
+              caption={row.caption}
+              testID={`settings-notif-${row.id}-row`}
+              right={
+                <Switch
+                  value={on}
+                  onValueChange={next => onToggle(row.key, next)}
+                  trackColor={{ true: c.primaryContainer, false: c.surfaceContainerHigh }}
+                  thumbColor={c.onBrand}
+                  accessibilityLabel={`${row.title}. ${on ? 'On' : 'Off. Turn on'}`}
+                  testID={`settings-notif-${row.id}-switch`}
+                />
+              }
+            />
             {row.field === 'weekly' && on ? (
               <View style={styles.chips} testID="settings-notif-weekly-when">
                 <Text style={styles.caption}>Day</Text>
@@ -168,7 +170,7 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     borderWidth: 1,
     borderColor: c.outline,
   },
-  chipOn: { backgroundColor: c.primary, borderColor: c.primary },
+  chipOn: { backgroundColor: c.primaryContainer, borderColor: c.primaryContainer },
   chipText: { ...typography.labelLg, color: c.onSurface },
-  chipTextOn: { color: c.onPrimary },
+  chipTextOn: { color: c.onBrand },
 });
