@@ -678,7 +678,7 @@ export function describeActivity(
       const counts =
         event.metadata?.kind === 'backup_restored' ? event.metadata.counts : {};
       const n = counts.transactions ?? 0;
-      sentence = 'You restored Tracker from a backup';
+      sentence = 'You restored Chittaa from a backup';
       impact = {
         text: `All data replaced · ${n} transaction${n === 1 ? '' : 's'}`,
         tone: 'neutral',

@@ -259,7 +259,9 @@ export function filterNewCandidates(
  *  - refKeys: `<refDigest>:<type>:<amount>` of live or rejected rows (T2);
  *  - tombstoneRefKeys: the same, hashed (refTombstoneKey), of deleted rows;
  *  - rowsMissingContent / tombstonesMissingContent: old keys whose row or
- *    tombstone has no content hash yet (lazy backfill).
+ *    tombstone has no content hash yet (lazy backfill);
+ *  - rowsMissingBalance: R14, row identity (content hash, else the old key for
+ *    a row without one) -> row id, for rows with no bank balance stored yet.
  */
 export interface SmsDedupeIndex {
   sourceHashes: Set<string>;
@@ -268,6 +270,7 @@ export interface SmsDedupeIndex {
   tombstoneRefKeys: Set<string>;
   rowsMissingContent: Map<string, string>;
   tombstonesMissingContent: Set<string>;
+  rowsMissingBalance: Map<string, string>;
 }
 
 /** Rows whose reference blocks a new item with the same ref + type + amount. */
@@ -283,7 +286,7 @@ export function refKeyOf(refDigest: string, type: TransactionType, amountMinor: 
 
 export function buildSmsDedupeIndex(
   transactions: ReadonlyArray<
-    Pick<Transaction, 'id' | 'status' | 'type' | 'amountMinor' | 'sourceReferenceHash' | 'smsContentHash' | 'refDigest'>
+    Pick<Transaction, 'id' | 'status' | 'type' | 'amountMinor' | 'sourceReferenceHash' | 'smsContentHash' | 'refDigest' | 'smsBalanceMinor'>
   >,
   tombstones: ReadonlyArray<SmsTombstoneRow> = [],
 ): SmsDedupeIndex {
@@ -294,8 +297,14 @@ export function buildSmsDedupeIndex(
     tombstoneRefKeys: new Set(),
     rowsMissingContent: new Map(),
     tombstonesMissingContent: new Set(),
+    rowsMissingBalance: new Map(),
   };
   for (const t of transactions) {
+    // R14: the row's own SMS identity, only while it has no bank balance yet.
+    if (t.smsBalanceMinor == null) {
+      const identity = t.smsContentHash || t.sourceReferenceHash;
+      if (identity) index.rowsMissingBalance.set(identity, t.id);
+    }
     if (t.sourceReferenceHash) {
       index.sourceHashes.add(t.sourceReferenceHash);
       if (!t.smsContentHash) index.rowsMissingContent.set(t.sourceReferenceHash, t.id);
@@ -318,6 +327,27 @@ export function buildSmsDedupeIndex(
 export interface SmsBackfill {
   rows: Array<{ id: string; smsContentHash: string }>;
   tombstones: Array<{ sourceReferenceHash: string; smsContentHash: string }>;
+}
+
+/**
+ * R14: the row a 'known' candidate IS (same content hash, or same old key for
+ * a row without a content hash) when that row has no bank balance yet. Returns
+ * its id once (the entry is consumed), else null. Never matches through the
+ * reference guard, which is a different SMS.
+ */
+export function takeRowMissingBalance(
+  index: SmsDedupeIndex,
+  candidate: Pick<ParsedSmsTransaction, 'sourceReferenceHash' | 'smsContentHash'>,
+): string | null {
+  for (const identity of [candidate.smsContentHash, candidate.sourceReferenceHash]) {
+    if (!identity) continue;
+    const id = index.rowsMissingBalance.get(identity);
+    if (id !== undefined) {
+      index.rowsMissingBalance.delete(identity);
+      return id;
+    }
+  }
+  return null;
 }
 
 export type SmsDedupeVerdict =
@@ -568,6 +598,25 @@ export function partitionCandidates(
 }
 
 /**
+ * R14: the bank-reported balance ("Avl Bal") worth storing on the transaction
+ * row, in paise, or null. Only a non-negative integer qualifies; a credit
+ * card / pay-later "balance" is available credit / outstanding (R6 skips them
+ * too); and an SMS that produced several transaction records reports the
+ * balance after ALL of them, so no single row may carry it (`multiRecord`).
+ * A number only, never any SMS text.
+ */
+export function storableSmsBalance(
+  parsed: Pick<ParsedSmsTransaction, 'balanceMinor' | 'accountKind'>,
+  opts: { multiRecord?: boolean } = {},
+): number | null {
+  const balance = parsed.balanceMinor;
+  if (opts.multiRecord) return null;
+  if (parsed.accountKind === 'credit_card' || parsed.accountKind === 'pay_later') return null;
+  if (typeof balance !== 'number' || !Number.isInteger(balance) || balance < 0) return null;
+  return balance;
+}
+
+/**
  * The pending transaction an SMS candidate becomes, minus its account (sync
  * and R2b "Add account" share this, so both paths insert identical rows).
  */
@@ -596,6 +645,8 @@ export function buildSmsPendingRow(
     // R5d: one-way identities (no SMS content) for cross-run / cross-phone dedupe.
     smsContentHash: parsed.smsContentHash ?? null,
     refDigest: parsed.refDigest ?? null,
+    // R14: the bank-reported balance after this transaction (paise) or null.
+    smsBalanceMinor: storableSmsBalance(parsed),
   };
 }
 

@@ -194,11 +194,11 @@ class BackupModule(reactContext: ReactApplicationContext) :
       } catch (e: BackupCrypto.BadPasswordException) {
         promise.reject("E_BAD_PASSWORD", "Wrong password or damaged file")
       } catch (e: BackupCrypto.TooNewException) {
-        promise.reject("E_TOO_NEW", "This backup was made by a newer version of Tracker")
+        promise.reject("E_TOO_NEW", "This backup was made by a newer version of Chittaa")
       } catch (e: BackupCrypto.NotBackupException) {
-        promise.reject("E_NOT_BACKUP", "This file is not a Tracker backup")
+        promise.reject("E_NOT_BACKUP", "This file is not a Chittaa backup")
       } catch (e: TooLargeException) {
-        promise.reject("E_NOT_BACKUP", "This file is not a Tracker backup")
+        promise.reject("E_NOT_BACKUP", "This file is not a Chittaa backup")
       } catch (e: Exception) {
         promise.reject("E_IO", "Could not read the backup file")
       } finally {
@@ -336,9 +336,9 @@ class BackupModule(reactContext: ReactApplicationContext) :
       result.putDouble("bytes", (size ?: -1L).toDouble())
       promise.resolve(result)
     } catch (e: BackupCrypto.TooNewException) {
-      promise.reject("E_TOO_NEW", "This backup was made by a newer version of Tracker")
+      promise.reject("E_TOO_NEW", "This backup was made by a newer version of Chittaa")
     } catch (e: BackupCrypto.NotBackupException) {
-      promise.reject("E_NOT_BACKUP", "This file is not a Tracker backup")
+      promise.reject("E_NOT_BACKUP", "This file is not a Chittaa backup")
     } catch (e: Exception) {
       promise.reject("E_IO", "Could not read the backup file")
     }

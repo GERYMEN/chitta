@@ -36,12 +36,6 @@ type Nav = CompositeNavigationProp<
 >;
 type Route = RouteProp<MainTabParamList, 'Pending'>;
 
-function Separator() {
-  const c = useColors();
-  const styles = useMemo(() => makeStyles(c), [c]);
-  return <View style={styles.separator} />;
-}
-
 export function PendingScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -251,16 +245,11 @@ export function PendingScreen() {
               </Pressable>
             ) : null}
 
-            <View style={styles.summaryCard}>
-              <View style={styles.summaryIcon}>
-                <Icon name="lightning-bolt" size={20} color={c.primary} />
-              </View>
-              <View style={styles.summaryTextWrap}>
-                <Text style={styles.summaryTitle}>{pending.length} waiting for approval</Text>
-                <Text style={styles.summaryCaption}>
-                  Detected · Recorded — parsed via SMS &amp; UPI with zero manual entry.
-                </Text>
-              </View>
+            <View style={styles.statusStrip}>
+              <Icon name="lightning-bolt" size={16} color={c.primary} />
+              <Text style={styles.statusText}>
+                {pending.length} waiting · parsed from SMS/UPI
+              </Text>
             </View>
 
             {visible.length > 0 ? (
@@ -328,16 +317,29 @@ export function PendingScreen() {
             {section.title}
           </Text>
         )}
-        renderItem={({ item }) => (
-          <PendingTransactionCard
-            transaction={item}
-            onApprove={t => approve(t.id)}
-            onReview={setReviewing}
-          />
-        )}
-        ItemSeparatorComponent={Separator}
+        renderItem={({ item, index, section }) => {
+          const isFirst = index === 0;
+          const isLast = index === section.data.length - 1;
+          return (
+            <View
+              style={[
+                styles.queueCard,
+                isFirst && styles.queueCardFirst,
+                isLast && styles.queueCardLast,
+              ]}>
+              {!isFirst ? <View style={styles.rowDivider} /> : null}
+              <PendingTransactionCard
+                bare
+                transaction={item}
+                onApprove={t => approve(t.id)}
+                onReview={setReviewing}
+              />
+            </View>
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.empty}>
+            <Icon name="check-circle-outline" size={40} color={c.outlineVariant} />
             <Text style={styles.emptyText}>
               {accountFilter
                 ? 'Nothing pending for this account.'
@@ -417,9 +419,6 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     paddingTop: 0,
     paddingBottom: spacing.xl * 2,
   },
-  separator: {
-    height: spacing.md,
-  },
   title: {
     ...typography.headlineLgMobile,
     color: c.onSurface,
@@ -431,33 +430,15 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     marginTop: spacing.xs,
     marginBottom: spacing.md,
   },
-  summaryCard: {
+  statusStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: c.surfaceContainerLow,
-    borderRadius: 16,
-    padding: spacing.md,
     marginBottom: spacing.md,
+    paddingHorizontal: spacing.xs,
   },
-  summaryIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: c.surfaceContainerLowest,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryTextWrap: {
-    flex: 1,
-  },
-  summaryTitle: {
-    ...typography.headlineSm,
-    fontSize: 15,
-    color: c.onSurface,
-  },
-  summaryCaption: {
-    ...typography.bodyMd,
+  statusText: {
+    ...typography.labelMd,
     color: c.onSurfaceVariant,
   },
   autoWrap: {
@@ -483,10 +464,36 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     color: c.onSurfaceVariant,
     marginTop: spacing.md,
     marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  // Dense grouped queue: one card per account, rows split by inset hairlines.
+  queueCard: {
+    backgroundColor: c.surfaceContainerLow,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: c.outlineVariant,
+    paddingHorizontal: spacing.md,
+  },
+  queueCardFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  queueCardLast: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    marginBottom: spacing.sm,
+  },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.outlineVariant,
+    marginLeft: 48 + spacing.md,
   },
   empty: {
     padding: spacing.xl,
     alignItems: 'center',
+    gap: spacing.sm,
   },
   emptyText: {
     ...typography.bodyMd,

@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { confirmDialog, showSnackbar } from '../../../shared/ui';
-import { Icon } from '../../../shared/icons';
+import { confirmDialog, showSnackbar, SettingsRow } from '../../../shared/ui';
 import { spacing, typography, useColors, ColorTokens } from '../../../theme';
 import { useTransactionsStore } from '../../transactions/state/transactionsStore';
 import { useRedacted } from '../../../shared/privacy/redaction';
@@ -23,7 +22,7 @@ export function MeaningRulesSection() {
   async function remove(ruleId: string, label: string) {
     const ok = await confirmDialog({
       title: 'Remove this automatic rule?',
-      message: `${label}\n\nItems already recorded stay as they are. Next time Tracker asks again.`,
+      message: `${label}\n\nItems already recorded stay as they are. Next time Chittaa asks again.`,
       confirmLabel: 'Remove',
       destructive: true,
       icon: 'playlist-remove',
@@ -40,19 +39,15 @@ export function MeaningRulesSection() {
 
   return (
     <View style={styles.section} testID="settings-meaning-rules">
-      <View style={styles.headerRow}>
-        <View style={styles.icon}>
-          <Icon name="swap-horizontal" size={20} color={c.onSurfaceVariant} />
-        </View>
-        <View style={styles.text}>
-          <Text style={styles.title}>Automatic money rules</Text>
-          <Text style={styles.caption}>
-            {rules.length === 0
-              ? 'None yet — confirm a card bill, cash withdrawal or wallet top-up with "Do this automatically next time"'
-              : `${rules.length} rule${rules.length === 1 ? '' : 's'} · matching SMS become transfers`}
-          </Text>
-        </View>
-      </View>
+      <SettingsRow
+        icon="swap-horizontal"
+        title="Automatic money rules"
+        caption={
+          rules.length === 0
+            ? 'None yet — confirm a card bill, cash withdrawal or wallet top-up with "Do this automatically next time"'
+            : `${rules.length} rule${rules.length === 1 ? '' : 's'} · matching SMS become transfers`
+        }
+      />
       {rules.map(rule => {
         const label = meaningRuleLabel(rule, accounts);
         return (

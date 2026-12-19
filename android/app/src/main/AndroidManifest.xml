@@ -76,5 +76,12 @@
       <service
         android:name=".SmsAutoReadService"
         android:exported="false" />
+      <!-- RCS business messages (bank alerts sent as RCS) never fire SMS_RECEIVED: a JobScheduler
+           content trigger on the MMS store starts the same auto-read. Only the system binds it
+           (BIND_JOB_SERVICE); no new permission. -->
+      <service
+        android:name=".RcsAutoReadJobService"
+        android:exported="false"
+        android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

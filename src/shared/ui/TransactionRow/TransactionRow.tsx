@@ -4,6 +4,8 @@ import { radii, spacing, typography, useColors, ColorTokens } from '../../../the
 import { AmountText } from '../AmountText';
 import { TransactionStatus, TransactionType } from '../../../domain/transactions/transaction.types';
 import { redactText, useRedacted } from '../../privacy/redaction';
+import { formatRupeesFromMinor } from '../../utils/currency';
+import type { RowBalance } from '../../../domain/accounts/runningBalance';
 
 export interface TransactionRowProps {
   merchantName: string;
@@ -18,6 +20,8 @@ export interface TransactionRowProps {
   testID?: string;
   /** R3b: small tag after the title, e.g. "Refund". */
   tag?: string | null;
+  /** R14: balance after this transaction (bank figure, else tracked). */
+  balance?: RowBalance | null;
 }
 
 const STATUS_LABEL: Record<TransactionStatus, string> = {
@@ -44,6 +48,7 @@ export function TransactionRow({
   onPress,
   testID,
   tag = null,
+  balance = null,
 }: TransactionRowProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -72,11 +77,42 @@ export function TransactionRow({
       </View>
       <View style={styles.trailing}>
         <AmountText amountMinor={amountMinor} type={type} variant="headlineSm" />
+        {balance ? <BalanceLine balance={balance} testID={testID} styles={styles} c={c} /> : null}
         <Text style={[styles.status, { color: statusTone(c)[status] }]}>
           {STATUS_LABEL[status]}
         </Text>
       </View>
     </Pressable>
+  );
+}
+
+function BalanceLine({
+  balance,
+  testID,
+  styles,
+  c,
+}: {
+  balance: RowBalance;
+  testID?: string;
+  styles: ReturnType<typeof makeStyles>;
+  c: ColorTokens;
+}) {
+  const redacted = useRedacted();
+  const differs = typeof balance.diffMinor === 'number' && balance.diffMinor !== 0;
+  // Private mode: no sign either, or the mask would still say "overdrawn".
+  const neg = !redacted && balance.amountMinor < 0;
+  const money = formatRupeesFromMinor(Math.abs(balance.amountMinor));
+  const text = `${balance.label} ${balance.estimated && !redacted ? '~' : ''}${neg ? '-' : ''}${money}`;
+  return (
+    <View
+      style={styles.balanceRow}
+      testID={testID ? `${testID}-balance` : 'transaction-row-balance'}
+      accessibilityLabel={
+        differs ? `${text}. The bank and Chittaa balances differ.` : undefined
+      }>
+      {differs ? <View style={[styles.balanceDot, { backgroundColor: c.pendingFg }]} /> : null}
+      <Text style={[styles.balance, { color: differs ? c.pendingFg : c.outline }]}>{text}</Text>
+    </View>
   );
 }
 
@@ -130,6 +166,20 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
   },
   trailing: {
     alignItems: 'flex-end',
+  },
+  balanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  balanceDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.full,
+    marginRight: spacing.xs,
+  },
+  balance: {
+    ...typography.labelSm,
   },
   status: {
     ...typography.labelMd,

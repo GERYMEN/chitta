@@ -174,6 +174,21 @@ export function defaultKeepId(pair: Pick<DuplicatePair, 'first' | 'second'>): st
 }
 
 /**
+ * Pending rows that are the likely-to-go side of a suggested duplicate pair
+ * (the side `defaultKeepId` would NOT keep, when it is pending). The bank
+ * balance counts such a payment once, so a balance check must not count it
+ * twice (e.g. a hand-entered approved expense + the bank SMS's pending row).
+ */
+export function likelyDuplicatePendingIds(pairs: ReadonlyArray<Pick<DuplicatePair, 'first' | 'second'>>): Set<string> {
+  const ids = new Set<string>();
+  for (const pair of pairs) {
+    const other = defaultKeepId(pair) === pair.first.id ? pair.second : pair.first;
+    if (other.status === 'pending') ids.add(other.id);
+  }
+  return ids;
+}
+
+/**
  * Manual "Mark as duplicate of…" choices for `t`: other pending/approved
  * rows with the same account + type + amount within DUPLICATE_PICKER_DAYS,
  * not linked/transfer. Closest in time first.

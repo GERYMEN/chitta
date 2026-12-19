@@ -58,6 +58,41 @@ export function toMinor(raw: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * A BALANCE figure in minor units: unlike `toMinor`, 0 is a real balance
+ * (an emptied account), so it is kept. null when not a number.
+ */
+export function toBalanceMinor(raw: string): number | null {
+  const value = Math.round(parseFloat(raw.replace(/,/g, '')) * 100);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * The balance right after the figure is a DEBIT (overdrawn): "Bal Rs.1,234.50 Dr",
+ * "(Dr)", or a minus glued to the number ("1,234.50-" then end / punctuation).
+ * A leading "-" is NOT read as a sign: "Avl Bal:-Rs.500" is a common separator.
+ */
+const DEBIT_BALANCE_SUFFIX = /^(?:\s*\(?\s*dr\b|-(?=\s*$|[.,;)]))/i;
+
+export function isDebitBalanceAt(body: string, end: number): boolean {
+  return DEBIT_BALANCE_SUFFIX.test(body.slice(end, end + 8));
+}
+
+/**
+ * The account balance the SMS reports: the first 'balance'-role amount (as
+ * `findAmounts` would pick), but 0 kept and a debit balance negative.
+ */
+export function balanceFromBody(body: string): number | undefined {
+  PREFIXED_AMOUNT.lastIndex = 0;
+  for (let m = PREFIXED_AMOUNT.exec(body); m; m = PREFIXED_AMOUNT.exec(body)) {
+    if (roleFor(body, m.index) !== 'balance') continue;
+    const minor = toBalanceMinor(m[1]);
+    if (minor == null) continue;
+    return isDebitBalanceAt(body, m.index + m[0].length) && minor > 0 ? -minor : minor;
+  }
+  return undefined;
+}
+
 /** The clause right before `index` (cut at a sentence/field break), max 48 chars. */
 function clauseBefore(body: string, index: number): string {
   const window = body.slice(Math.max(0, index - 48), index);

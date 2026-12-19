@@ -50,7 +50,7 @@ export function AppLockGate({ ready, children }: AppLockGateProps) {
     if (inFlight.current || phaseRef.current !== 'locked') return;
     inFlight.current = true;
     try {
-      const ok = await authenticate('Unlock Tracker', 'Use your fingerprint, face or screen lock');
+      const ok = await authenticate('Unlock Chittaa', 'Use your fingerprint, face or screen lock');
       if (ok) {
         backgroundedAt.current = null;
         move('open');
@@ -115,7 +115,7 @@ export function AppLockGate({ ready, children }: AppLockGateProps) {
           {phase === 'locked' ? (
             <>
               <Icon name="lock-outline" size={48} color={c.onSurfaceVariant} />
-              <Text style={styles.title}>Tracker is locked</Text>
+              <Text style={styles.title}>Chittaa is locked</Text>
               <Button label="Unlock" onPress={() => unlock().catch(() => undefined)} testID="app-lock-unlock" />
             </>
           ) : null}

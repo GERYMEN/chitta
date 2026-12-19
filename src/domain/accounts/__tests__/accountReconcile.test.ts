@@ -106,9 +106,29 @@ describe('reconcileBalance', () => {
       expect(r.diffMinor).toBe(0);
     });
 
-    it('pending / rejected rows never count', () => {
+    it('a PENDING row up to the SMS counts: the bank already applied it (no false difference)', () => {
+      // opening 1,000 - pending 100 (the transaction from this very SMS) = bank 900.
       const pending = { ...approved('expense', 10000), status: 'pending' as const };
-      expect(reconcileBalance(base, [pending], 'acc-1')!.diffMinor).toBe(10000);
+      expect(reconcileBalance(base, [pending], 'acc-1')!.diffMinor).toBe(0);
+    });
+
+    it('a pending row AFTER the SMS does not count', () => {
+      const later = { ...approved('expense', 10000, '2026-11-11T00:00:00.000Z'), status: 'pending' as const };
+      expect(reconcileBalance(base, [later], 'acc-1')!.diffMinor).toBe(10000);
+    });
+
+    it('a pending row that is the likely duplicate of another row is not counted twice', () => {
+      // Hand-entered + approved, then the bank SMS made a pending copy; the bank counted it once.
+      const manual = { ...approved('expense', 10000), id: 'm1' };
+      const smsCopy = { ...approved('expense', 10000), id: 's1', status: 'pending' as const };
+      expect(reconcileBalance(base, [manual, smsCopy], 'acc-1', new Set(['s1']))!.diffMinor).toBe(0);
+      // Without the hint it would look like Chittaa had 100 too little.
+      expect(reconcileBalance(base, [manual, smsCopy], 'acc-1')!.diffMinor).toBe(-10000);
+    });
+
+    it('rejected rows never count', () => {
+      const rejected = { ...approved('expense', 10000), status: 'rejected' as const };
+      expect(reconcileBalance(base, [rejected], 'acc-1')!.diffMinor).toBe(10000);
     });
 
     it('anchor BEFORE the snapshot: anchor + rows after the anchor up to the snapshot', () => {

@@ -154,4 +154,21 @@ describe('N1 — template vs reader', () => {
     expect(combined.source).toBe('rule');
     expect(combined.transaction!.lastFour).toBe('1234'); // filled from the reader
   });
+
+  it('R14: agreeing rule without a balance keeps the reader balance; the rule balance wins when both exist', () => {
+    const body = `${DEBIT}. Avl Bal Rs.1,000.00`;
+    const noBal = both(body, rulesWith({}));
+    expect(noBal.reader.transaction!.balanceMinor).toBe(100000);
+    expect(noBal.combined.transaction!.balanceMinor).toBe(100000);
+    const withBal = both(
+      body,
+      rulesWith({
+        regex: `${DEBIT_RE}.*?avl bal rs\\.([\\d,.]+)`,
+        data_fields: { ...BASE, account_balance: { group_id: 4 } },
+      }),
+    );
+    expect(withBal.combined.transaction!.balanceMinor).toBe(100000);
+    const none = both(DEBIT, rulesWith({}));
+    expect('balanceMinor' in none.combined.transaction!).toBe(false);
+  });
 });

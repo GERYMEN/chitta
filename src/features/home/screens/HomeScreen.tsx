@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
+import { CompositeNavigationProp, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useShallow } from 'zustand/react/shallow';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { BalanceCard } from '../components/BalanceCard';
 import { StatTile } from '../components/StatTile';
-import { PendingTransactionCard } from '../../pending/components/PendingTransactionCard';
-import { TransactionRow, showDialog } from '../../../shared/ui';
+import { TransactionRow, SectionHeader, SettingsCard, SettingsRow, Badge } from '../../../shared/ui';
 import { Icon } from '../../../shared/icons';
 import { spacing, typography, useColors, ColorTokens } from '../../../theme';
 import {
@@ -20,20 +19,14 @@ import {
 import { calculateBalance } from '../../../domain/accounts/account.rules';
 import { getCategoryVisual } from '../../../shared/constants/categoryVisuals';
 import { formatTransactionTimestamp } from '../../../shared/utils/date';
-import { canFastApprove, isLinkedRefund } from '../../../domain/transactions/transaction.rules';
-import { ReviewCard } from '../../review/components/ReviewCard';
+import { isLinkedRefund } from '../../../domain/transactions/transaction.rules';
+import { rowBalanceFor } from '../../../domain/accounts/runningBalance';
+import { useRunningBalances } from '../../transactions/hooks/useRunningBalances';
 import { transferRowSubtitle } from '../../transfers/transferLabels';
-import { SmsSyncError } from '../../sms-sync/syncSms';
-import { runSmsSync, useSyncRunStore } from '../../sms-sync/syncRunner';
-import type { SyncWindow } from '../../../domain/settings/smsSyncStart.rules';
-import { formatSyncToast } from '../../sms-sync/syncToast';
+import { useSyncRunStore } from '../../sms-sync/syncRunner';
+import { useSmsSyncActions } from '../../sms-sync/useSmsSyncActions';
 import { greetingFor } from '../../profile/utils/greeting';
 import { ProfileSettingsSheet } from '../../profile/components/ProfileSettingsSheet';
-import { UncategorisedCard } from '../../categories/components/UncategorisedCard';
-import { DueBillsBanner } from '../../bills/components/DueBillsBanner';
-import { UpcomingCard } from '../../upcoming/components/UpcomingCard';
-import { BudgetCard } from '../../budgets/components/BudgetCard';
-import { IouCard } from '../../iou/components/IouCard';
 import { MainTabParamList, RootStackParamList } from '../../../app/navigation/routes';
 import {
   periodTotals,
@@ -48,13 +41,27 @@ import { formatMonthYear, overrideLabel, PERIOD_CAPTION } from '../../insights/i
 import { useRedacted } from '../../../shared/privacy/redaction';
 import { registerTourScroller, useTourTarget } from '../../tour/tourTargets';
 import { replayTour } from '../../tour/tourStore';
-import { readerHintVisible, rescanWindow, useSmsReaderStore } from '../../sms-sync/smsReaderStore';
+import { readerHintVisible, useSmsReaderStore } from '../../sms-sync/smsReaderStore';
 import { ReaderUpgradeHint } from '../components/ReaderUpgradeHint';
 import { LastReadBanner } from '../components/LastReadBanner';
 import { lastReadBannerVisible, staleReadDays } from '../../sms-sync/lastRead';
-import { NewAccountsEntry } from '../components/NewAccountsEntry';
-import { newAccountsWindow, useNewAccountsStore } from '../../sms-sync/newAccountsStore';
+import { newAccountsLabel, newAccountsWindow, useNewAccountsStore } from '../../sms-sync/newAccountsStore';
 import { useSuggestionSession } from '../../sms-sync/suggestionSession';
+// Consolidated Home sections (Vibrant Pulse): data lifted from the old banners.
+import { formatRupeesFromMinor } from '../../../shared/utils/currency';
+import { uncategorisedItems } from '../../../domain/categories/category.rules';
+import { useBillsStore } from '../../bills/state/billsStore';
+import { dueBannerModel } from '../../../domain/bills/bill.rules';
+import { useBudgetsStore } from '../../budgets/state/budgetsStore';
+import { budgetSummary, currentMonthRange, hasAnyBudget } from '../../../domain/budgets/budget.rules';
+import { BudgetBar } from '../../budgets/components/BudgetBar';
+import { budgetStateColors, BUDGET_STATE_LABEL, spentOfLabel } from '../../budgets/budgetLabels';
+import { useIouStore } from '../../iou/state/iouStore';
+import { hasUnsettled, totals as iouTotals } from '../../../domain/iou/iou.rules';
+import { youGetLabel, youOweLabel } from '../../iou/iouLabels';
+import { useTransferPairs } from '../../transfers/useTransferPairs';
+import { useDuplicatePairs } from '../../duplicates/useDuplicatePairs';
+import { useMeaningReviewItems } from '../../meaning/useMeaningReview';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -65,10 +72,12 @@ export function HomeScreen() {
   const pal = useColors();
   const styles = useMemo(() => makeStyles(pal), [pal]);
   const navigation = useNavigation<Nav>();
+  const { handleSyncSms, handleRescan } = useSmsSyncActions();
   const transactions = useTransactionsStore(state => state.transactions);
   const accounts = useTransactionsStore(useShallow(selectActiveAccounts));
   const allAccounts = useTransactionsStore(state => state.accounts);
-  const approve = useTransactionsStore(state => state.approve);
+  const runningBalances = useRunningBalances();
+  const allAccountById = useMemo(() => new Map(allAccounts.map(a => [a.id, a])), [allAccounts]);
   const pending = useTransactionsStore(useShallow(selectPending));
   const approved = useTransactionsStore(useShallow(selectApproved));
   const userName = useTransactionsStore(state => state.userName);
@@ -160,8 +169,33 @@ export function HomeScreen() {
     navigation.navigate('Transactions');
   }
 
-  const fastApprovablePending = pending.filter(t => canFastApprove(t.confidenceScore)).slice(0, 2);
   const recent = approved.slice(0, 4);
+
+  // --- Consolidated "Needs attention" + "Summary" data (lifted from the old
+  // standalone banner/cards so Home can render them as dense grouped rows). ---
+  const bills = useBillsStore(state => state.bills);
+  const budgets = useBudgetsStore(state => state.budgets);
+  const iouShares = useIouStore(state => state.shares);
+  useFocusEffect(
+    useCallback(() => {
+      useBillsStore.getState().refresh().catch(() => undefined);
+      useBudgetsStore.getState().refresh().catch(() => undefined);
+      useIouStore.getState().refresh().catch(() => undefined);
+    }, []),
+  );
+  const billsModel = useMemo(() => dueBannerModel(bills, now), [bills, now]);
+  const uncatCount = useMemo(() => uncategorisedItems(transactions).length, [transactions]);
+  const reviewCount =
+    useTransferPairs().length + useDuplicatePairs().length + useMeaningReviewItems().length;
+  const budgetRange = useMemo(() => currentMonthRange(now), [now]);
+  const budgetSum = useMemo(
+    () => budgetSummary(budgets, categories, transactions, budgetRange),
+    [budgets, categories, transactions, budgetRange],
+  );
+  const budgetShown = hasAnyBudget(budgets);
+  const budgetOverall = budgetSum.overall;
+  const iouSums = useMemo(() => iouTotals(iouShares), [iouShares]);
+  const iouShown = hasUnsettled(iouShares);
 
   /**
    * Normal Sync, or (R4b) a Settings gap scan: `gap.window` is scanned and
@@ -172,15 +206,6 @@ export function HomeScreen() {
    * Dedup by sourceReferenceHash: items already recorded are never touched;
    * new ones land in Pending. The sync cursor does not move.
    */
-  async function handleRescan() {
-    const start = useTransactionsStore.getState().smsSyncStartAt;
-    await handleSyncSms({
-      window: rescanWindow(start, Date.now()),
-      kind: 'rescan',
-      onCompleted: () => useSmsReaderStore.getState().markReaderSeen(),
-    });
-  }
-
   /**
    * R5-fix C2: open the stored "New accounts found". The in-memory cards are
    * used when present; otherwise [earliest first-seen → now] is re-read (a
@@ -197,76 +222,6 @@ export function HomeScreen() {
     await handleSyncSms({ window, kind: 'gap', onCompleted: async () => undefined });
   }
 
-  async function handleSyncSms(gap?: {
-    window: SyncWindow;
-    onCompleted: () => Promise<void>;
-    kind?: 'rescan' | 'gap';
-  }) {
-    try {
-      const result = await runSmsSync(gap ? { window: gap.window, kind: gap.kind } : {});
-      if (!result) {
-        ToastAndroid.show('A scan is already running.', ToastAndroid.SHORT);
-        return;
-      }
-      if (result.declined) return;
-      if (gap) {
-        if (result.cancelled) {
-          ToastAndroid.show(
-            gap.kind === 'rescan' || gap.kind === 'gap'
-              ? formatSyncToast(result)
-              : `${formatSyncToast(result)} · start date not changed`,
-            ToastAndroid.LONG,
-          );
-        } else {
-          await gap.onCompleted();
-          ToastAndroid.show(formatSyncToast(result), ToastAndroid.LONG);
-        }
-      } else {
-        ToastAndroid.show(formatSyncToast(result), ToastAndroid.LONG);
-      }
-      if (result.suggestions.length > 0) {
-        navigation.navigate('SmsSuggestions', { runId: result.suggestionRunId });
-      }
-    } catch (error) {
-      if (error instanceof SmsSyncError) {
-        if (error.code === 'permission-denied') {
-          showDialog({
-            title: 'SMS permission needed',
-            message:
-              'Allow SMS access to sync transactions. You can grant it the next time you tap Sync SMS.',
-            icon: 'message-lock-outline',
-            actions: [{ label: 'OK', variant: 'primary' }],
-          });
-        } else if (error.code === 'permission-permanently-denied') {
-          showDialog({
-            title: 'SMS permission blocked',
-            message:
-              'SMS access was denied with "Don\'t ask again". To enable it, open Settings and allow SMS permission for Tracker.',
-            icon: 'shield-alert-outline',
-            actions: [
-              { label: 'Cancel', variant: 'ghost' },
-              { label: 'Open Settings', variant: 'primary', onPress: () => Linking.openSettings() },
-            ],
-          });
-        } else if (error.code === 'no-accounts') {
-          showDialog({
-            title: 'Add an account first',
-            message: 'Add a money source before syncing SMS.',
-            icon: 'wallet-plus-outline',
-            actions: [
-              { label: 'Cancel', variant: 'ghost' },
-              { label: 'Go to Accounts', variant: 'primary', onPress: () => navigation.navigate('Accounts') },
-            ],
-          });
-        } else {
-          ToastAndroid.show('Sync failed — please try again.', ToastAndroid.LONG);
-        }
-      } else {
-        ToastAndroid.show('Sync failed — please try again.', ToastAndroid.LONG);
-      }
-    }
-  }
-
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
@@ -277,206 +232,272 @@ export function HomeScreen() {
           scrollY.current = event.nativeEvent.contentOffset.y;
         }}
         scrollEventThrottle={32}>
-        <Pressable
-          style={({ pressed }) => [styles.greetingRow, pressed && styles.pressed]}
-          onPress={() => setSettingsOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`${greeting}. Edit profile and approval settings`}
-          testID="home-greeting">
-          <View style={styles.avatar}>
-            {avatarInitial ? (
-              <Text style={styles.avatarText}>{avatarInitial}</Text>
-            ) : (
-              <Icon name="account-outline" size={22} color={pal.onPrimaryContainer} />
-            )}
-          </View>
-          <View style={styles.greetingTextWrap}>
-            <Text style={styles.greeting}>{greeting}</Text>
-            <Text style={styles.dateLine}>{formatMonthYear(now)}</Text>
-          </View>
-          <Icon name="pencil-outline" size={20} color={pal.outline} />
-        </Pressable>
-
-      <BalanceCard
-        totalBalanceMinor={totalBalanceMinor}
-        onAddRecord={() => navigation.navigate('AddRecord')}
-        onSyncSms={() => handleSyncSms()}
-        syncProgress={
-          syncRunning
-            ? { scanned: syncScanned, total: syncTotal, cancelling: syncCancelling }
-            : null
-        }
-        onCancelSync={cancelSync}
-      />
-
-      <View ref={periodTargetRef} collapsable={false} style={styles.periodBlock}>
-        <PeriodSelector
-          value={period}
-          onChange={setPeriod}
-          override={override}
-          onCustomPress={() => navigation.navigate('Insights')}
-        />
-        <PeriodNotices
-          range={range}
-          earliestApprovedAt={earliestApprovedAt}
-          pendingCount={pendingCount}
-        />
-      </View>
-
-      <View style={styles.statsRow}>
-        <StatTile label="INCOME" amountMinor={periodIncome} caption={periodCaption} tone="income" />
-        <StatTile label="EXPENSES" amountMinor={periodExpense} caption={periodCaption} tone="expense" />
-      </View>
-
-      {showReaderHint ? (
-        <ReaderUpgradeHint
-          onReread={() => handleRescan()}
-          onDismiss={() => useSmsReaderStore.getState().markReaderSeen().catch(() => undefined)}
-        />
-      ) : null}
-
-      {showLastRead && staleDays !== null ? (
-        <LastReadBanner
-          days={staleDays}
-          onSync={() => handleSyncSms()}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
-      ) : null}
-
-      <NewAccountsEntry count={newAccountRows.length} onPress={() => openNewAccounts()} />
-
-      <UncategorisedCard onPress={() => navigation.navigate('Uncategorised')} />
-
-      <DueBillsBanner onPress={() => navigation.navigate('Bills')} />
-
-      <ReviewCard onPress={() => navigation.navigate('Review')} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionTitle}>Pending Approval</Text>
-            <View style={styles.waitingBadge}>
-              <Text style={styles.waitingBadgeText}>{pending.length} waiting</Text>
+        <View style={styles.greetingRow}>
+          <Pressable
+            style={({ pressed }) => [styles.greetingMain, pressed && styles.pressed]}
+            onPress={() => setSettingsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`${greeting}. Edit profile and approval settings`}
+            testID="home-greeting">
+            <View style={styles.avatar}>
+              {avatarInitial ? (
+                <Text style={styles.avatarText}>{avatarInitial}</Text>
+              ) : (
+                <Icon name="account-outline" size={22} color={pal.onBrand} />
+              )}
             </View>
-          </View>
-          <Text style={styles.seeAll} onPress={() => navigation.navigate('Pending')}>
-            See All →
-          </Text>
+            <View style={styles.greetingTextWrap}>
+              <Text style={styles.greeting}>{greeting}</Text>
+              <Text style={styles.dateLine}>{formatMonthYear(now)}</Text>
+            </View>
+          </Pressable>
+          {/* <Pressable
+            onPress={() => navigation.navigate('Transactions')}
+            accessibilityRole="button"
+            accessibilityLabel="Search transactions"
+            testID="home-search"
+            style={({ pressed }) => [styles.gearButton, pressed && styles.pressed]}>
+            <Icon name="magnify" size={24} color={pal.outline} />
+          </Pressable> */}
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            testID="home-settings"
+            style={({ pressed }) => [styles.gearButton, pressed && styles.pressed]}>
+            <Icon name="cog-outline" size={24} color={pal.outline} />
+          </Pressable>
         </View>
 
-        <View style={styles.infoBanner}>
-          <Icon name="message-text-outline" size={18} color={pal.onSurfaceVariant} />
-          <Text style={styles.infoBannerText}>
-            Detected from SMS & UPI. Approve before recording.
-          </Text>
-        </View>
+        <BalanceCard
+          totalBalanceMinor={totalBalanceMinor}
+          onAddRecord={() => navigation.navigate('AddRecord')}
+          onSyncSms={() => handleSyncSms()}
+          syncProgress={
+            syncRunning
+              ? { scanned: syncScanned, total: syncTotal, cancelling: syncCancelling }
+              : null
+          }
+          onCancelSync={cancelSync}
+        />
 
-        {fastApprovablePending.map(transaction => (
-          <PendingTransactionCard
-            key={transaction.id}
-            transaction={transaction}
-            onApprove={t => approve(t.id)}
-            onReview={t => navigation.navigate('TransactionDetail', { transactionId: t.id })}
+        <View ref={periodTargetRef} collapsable={false} style={styles.periodBlock}>
+          <PeriodSelector
+            value={period}
+            onChange={setPeriod}
+            override={override}
+            onCustomPress={() => navigation.navigate('Insights')}
           />
-        ))}
-      </View>
-
-      <UpcomingCard onPress={() => navigation.navigate('Upcoming')} />
-
-      <BudgetCard onPress={() => navigation.navigate('Budgets')} />
-
-      <IouCard onPress={() => navigation.navigate('People')} />
-
-      <WhereItWentCard
-        rows={breakdown}
-        categories={categories}
-        period={period}
-        caption={override ? overrideLabel(override) : undefined}
-        onPressCategory={openCategory}
-        onSeeAll={() => navigation.navigate('Insights')}
-      />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Transactions</Text>
-          <Text style={styles.seeAll} onPress={() => navigation.navigate('Transactions')}>
-            View All
-          </Text>
+          <PeriodNotices
+            range={range}
+            earliestApprovedAt={earliestApprovedAt}
+            pendingCount={pendingCount}
+          />
         </View>
 
-        {recent.map(transaction => {
-          const visual = getCategoryVisual(
-            transaction.categoryId,
-            categories.find(c => c.id === transaction.categoryId), pal);
+        <View style={styles.statsRow}>
+          <StatTile label="INCOME" amountMinor={periodIncome} caption={periodCaption} tone="income" />
+          <StatTile label="EXPENSES" amountMinor={periodExpense} caption={periodCaption} tone="expense" />
+        </View>
+
+        {showReaderHint ? (
+          <ReaderUpgradeHint
+            onReread={() => handleRescan()}
+            onDismiss={() => useSmsReaderStore.getState().markReaderSeen().catch(() => undefined)}
+          />
+        ) : null}
+
+        {showLastRead && staleDays !== null ? (
+          <LastReadBanner
+            days={staleDays}
+            onSync={() => handleSyncSms()}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        ) : null}
+
+        {(() => {
+          const attention = [
+            newAccountRows.length > 0 && (
+              <SettingsRow
+                key="new-accounts"
+                icon="bank-plus"
+                title="New accounts found"
+                caption="SMS from accounts you have not added yet"
+                testID="home-new-accounts"
+                onPress={() => openNewAccounts()}
+                right={<BadgeChevron label={newAccountsLabel(newAccountRows.length)} pal={pal} styles={styles} />}
+              />
+            ),
+            pending.length > 0 && (
+              <SettingsRow
+                key="pending"
+                icon="clock-outline"
+                title="Pending approval"
+                caption="Detected from SMS & UPI — approve before recording"
+                testID="home-pending-row"
+                onPress={() => navigation.navigate('Pending')}
+                right={<BadgeChevron label={`${pending.length} waiting`} pal={pal} styles={styles} />}
+              />
+            ),
+            billsModel && (
+              <SettingsRow
+                key="bills"
+                icon="file-document-outline"
+                title={`${billsModel.count} bill${billsModel.count === 1 ? '' : 's'} due`}
+                caption={`${formatRupeesFromMinor(billsModel.totalMinor)}${billsModel.nextDueDate
+                    ? ` · Next ${new Date(billsModel.nextDueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+                    : ''
+                  }`}
+                testID="home-bills-row"
+                onPress={() => navigation.navigate('Bills')}
+                right={
+                  <BadgeChevron
+                    label={formatRupeesFromMinor(billsModel.totalMinor)}
+                    tone={billsModel.hasOverdue ? 'error' : 'warning'}
+                    pal={pal}
+                    styles={styles}
+                  />
+                }
+              />
+            ),
+            uncatCount > 0 && (
+              <SettingsRow
+                key="uncat"
+                icon="help-circle-outline"
+                title="Uncategorised"
+                caption="Tap to sort into categories"
+                testID="home-uncategorised"
+                onPress={() => navigation.navigate('Uncategorised')}
+                right={<BadgeChevron label={`${uncatCount} txn${uncatCount === 1 ? '' : 's'}`} pal={pal} styles={styles} />}
+              />
+            ),
+            reviewCount > 0 && (
+              <SettingsRow
+                key="review"
+                icon="checkbox-marked-circle-outline"
+                title="To review"
+                caption="Possible transfers, duplicates and rules"
+                testID="home-review"
+                onPress={() => navigation.navigate('Review')}
+                right={<BadgeChevron label={`${reviewCount}`} pal={pal} styles={styles} />}
+              />
+            ),
+          ].filter(Boolean);
+          if (attention.length === 0) return null;
           return (
-            <TransactionRow
-              key={transaction.id}
-              merchantName={transaction.merchantName}
-              subtitle={
-                transaction.type === 'transfer'
-                  ? transferRowSubtitle(transaction, allAccounts)
-                  : formatTransactionTimestamp(transaction.occurredAt, now)
-              }
-              amountMinor={transaction.amountMinor}
-              type={transaction.type}
-              status={transaction.status}
-              tag={isLinkedRefund(transaction) ? 'Refund' : null}
-              icon={<Icon name={visual.icon} size={22} color={visual.iconColor} />}
-              onPress={() =>
-                navigation.navigate('TransactionDetail', { transactionId: transaction.id })
-              }
-            />
+            <View>
+              <SectionHeader label="Needs attention" style={styles.homeHeader} />
+              <SettingsCard dividers>{attention}</SettingsCard>
+            </View>
           );
-        })}
+        })()}
+
+        {(budgetShown || iouShown) ? (
+          <View>
+            <SectionHeader label="Summary" style={styles.homeHeader} />
+            <SettingsCard dividers>
+              {budgetShown ? (
+                <Pressable
+                  onPress={() => navigation.navigate('Budgets')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Budget"
+                  testID="home-budget-row"
+                  style={({ pressed }) => [styles.summaryRow, pressed && styles.rowPressed]}>
+                  <View style={styles.summaryTop}>
+                    <View style={styles.iconChip}>
+                      <Icon name="gauge" size={20} color={pal.primary} />
+                    </View>
+                    <View style={styles.summaryText}>
+                      <Text style={styles.rowTitle}>Budget</Text>
+                      {budgetOverall ? (
+                        <Text style={styles.rowCaption}>
+                          {spentOfLabel(budgetOverall.actualMinor, budgetOverall.budgetMinor)}
+                        </Text>
+                      ) : (
+                        <Text style={styles.rowCaption}>Tracking category budgets</Text>
+                      )}
+                    </View>
+                    {budgetOverall ? (
+                      <Text style={[styles.rowState, { color: budgetStateColors(pal)[budgetOverall.state].fg }]}>
+                        {BUDGET_STATE_LABEL[budgetOverall.state]}
+                      </Text>
+                    ) : null}
+                    <Icon name="chevron-right" size={22} color={pal.outline} />
+                  </View>
+                  {budgetOverall ? <BudgetBar progress={budgetOverall} /> : null}
+                </Pressable>
+              ) : null}
+              {iouShown ? (
+                <SettingsRow
+                  icon="account-cash-outline"
+                  title="People & IOUs"
+                  caption={`${youGetLabel(iouSums.youGetMinor)} · ${youOweLabel(iouSums.youOweMinor)}`}
+                  testID="home-iou-row"
+                  onPress={() => navigation.navigate('People')}
+                  chevron
+                />
+              ) : null}
+            </SettingsCard>
+          </View>
+        ) : null}
+
+        <WhereItWentCard
+          rows={breakdown}
+          categories={categories}
+          period={period}
+          caption={override ? overrideLabel(override) : undefined}
+          onPressCategory={openCategory}
+          onSeeAll={() => navigation.navigate('Insights')}
+        />
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <SectionHeader label="Recent" style={styles.recentHeader} />
+            <Text style={styles.seeAll} onPress={() => navigation.navigate('Transactions')}>
+              View All
+            </Text>
+          </View>
+          <SettingsCard>
+            {recent.map((transaction, index) => {
+              const visual = getCategoryVisual(
+                transaction.categoryId,
+                categories.find(c => c.id === transaction.categoryId), pal);
+              return (
+                <View key={transaction.id}>
+                  {index > 0 ? <View style={styles.recentDivider} /> : null}
+                  <View style={styles.recentRow}>
+                    <TransactionRow
+                      merchantName={transaction.merchantName}
+                      subtitle={
+                        transaction.type === 'transfer'
+                          ? transferRowSubtitle(transaction, allAccounts)
+                          : formatTransactionTimestamp(transaction.occurredAt, now)
+                      }
+                      amountMinor={transaction.amountMinor}
+                      type={transaction.type}
+                      status={transaction.status}
+                      tag={isLinkedRefund(transaction) ? 'Refund' : null}
+                      balance={rowBalanceFor(
+                        transaction,
+                        transaction.accountId,
+                        runningBalances,
+                        allAccountById.get(transaction.accountId),
+                      )}
+                      icon={<Icon name={visual.icon} size={22} color={visual.iconColor} />}
+                      onPress={() =>
+                        navigation.navigate('TransactionDetail', { transactionId: transaction.id })
+                      }
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </SettingsCard>
         </View>
       </ScrollView>
       <ProfileSettingsSheet
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        onOpenActivity={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Activity');
-        }}
-        onOpenCategories={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Categories');
-        }}
-        onOpenBills={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Bills');
-        }}
-        onOpenBudgets={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Budgets');
-        }}
-        onOpenPeople={() => {
-          setSettingsOpen(false);
-          navigation.navigate('People');
-        }}
-        onScanGap={(window, onCompleted) => {
-          setSettingsOpen(false);
-          handleSyncSms({ window, onCompleted });
-        }}
-        onOpenBackup={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Backup');
-        }}
-        onOpenRestore={() => {
-          setSettingsOpen(false);
-          navigation.navigate('Restore');
-        }}
-        onRescan={() => {
-          setSettingsOpen(false);
-          handleRescan();
-        }}
-        onOpenNotUnderstood={() => {
-          setSettingsOpen(false);
-          navigation.navigate('NotUnderstood');
-        }}
-        onOpenIgnoredAccounts={() => {
-          setSettingsOpen(false);
-          navigation.navigate('IgnoredAccounts');
-        }}
         onReplayTour={() => {
           setSettingsOpen(false);
           scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -487,11 +508,54 @@ export function HomeScreen() {
   );
 }
 
+function BadgeChevron({
+  label,
+  tone = 'warning',
+  pal,
+  styles,
+}: {
+  label: string;
+  tone?: 'warning' | 'neutral' | 'error';
+  pal: ColorTokens;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <View style={styles.badgeChevron}>
+      <Badge label={label} tone={tone === 'neutral' ? 'neutral' : 'warning'} />
+      <Icon name="chevron-right" size={22} color={pal.outline} />
+    </View>
+  );
+}
+
 const makeStyles = (pal: ColorTokens) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: pal.surface,
   },
+  homeHeader: { marginTop: 0 },
+  recentHeader: { marginTop: 0, marginBottom: 0, marginLeft: 0 },
+  recentRow: { paddingHorizontal: spacing.md, paddingVertical: 2 },
+  recentDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: pal.outlineVariant,
+    marginLeft: spacing.md + 48 + spacing.md,
+  },
+  badgeChevron: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  summaryRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, gap: spacing.sm },
+  summaryTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  summaryText: { flex: 1 },
+  iconChip: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: pal.surfaceContainerLowest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTitle: { ...typography.labelLg, color: pal.onSurface },
+  rowCaption: { ...typography.bodyMd, color: pal.onSurfaceVariant },
+  rowState: { ...typography.labelMd },
+  rowPressed: { backgroundColor: pal.surfaceContainer },
   scroll: {
     flex: 1,
   },
@@ -506,6 +570,18 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
     gap: spacing.sm,
     minHeight: 48,
   },
+  greetingMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  gearButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pressed: {
     opacity: 0.7,
   },
@@ -513,13 +589,14 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: pal.primaryFixed,
+    // Logo green disc, white initial (cream is under 4.5:1 at this size).
+    backgroundColor: pal.primaryContainer,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     ...typography.headlineSm,
-    color: pal.onPrimaryContainer,
+    color: pal.onBrand,
   },
   greetingTextWrap: {
     flex: 1,

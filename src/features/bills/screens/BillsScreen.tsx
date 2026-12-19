@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Button, Card, BottomSheet, showDialog, showSnackbar } from '../../../shared/ui';
+import { Button, BottomSheet, showDialog, showSnackbar } from '../../../shared/ui';
 import { Icon } from '../../../shared/icons';
 import { HeaderBackButton, HeaderSpacer } from '../../../shared/ui/HeaderBackButton';
 import { radii, spacing, typography, useColors, ColorTokens } from '../../../theme';
@@ -165,46 +165,51 @@ function Section({
       <Text style={[styles.sectionTitle, tone === 'overdue' && styles.overdueText]}>
         {title} ({bills.length})
       </Text>
-      {bills.map(bill => {
-        const account = accountLabel(bill.accountId);
-        const done = bill.status !== 'open';
-        return (
-          <Card key={bill.id} style={styles.billCard}>
-            <View style={styles.billTopRow}>
-              <Text style={[styles.payee, muted && styles.mutedText]} numberOfLines={1}>
-                {bill.payee}
-              </Text>
-              <Text style={[styles.amount, tone === 'overdue' && styles.overdueText]}>
-                {formatRupeesFromMinor(remainingMinor(bill))}
-              </Text>
-            </View>
-            <Text style={styles.meta}>
-              {BILL_KIND_LABEL[bill.kind]}
-              {account ? ` · ${account}` : ''}
-            </Text>
-            <Text style={[styles.meta, tone === 'overdue' && styles.overdueText]}>
-              {dueLabel(bill.dueDate)}
-              {bill.minDueMinor != null ? ` · Min ${formatRupeesFromMinor(bill.minDueMinor)}` : ''}
-              {bill.paidMinor > 0 ? ` · Paid ${formatRupeesFromMinor(bill.paidMinor)}` : ''}
-              {bill.status === 'paid' ? ' · Paid' : bill.status === 'dismissed' ? ' · Dismissed' : ''}
-            </Text>
-            {!done ? (
-              <View style={styles.actionsRow}>
-                <BillAction label="Mark paid" icon="check" onPress={() => onMarkPaid(bill)} />
-                <BillAction label="Link payment" icon="link-variant" onPress={() => onLink(bill)} />
-                {bill.source === 'manual' ? (
-                  <BillAction
-                    label="Edit"
-                    icon="pencil-outline"
-                    onPress={() => navigation.navigate('EditBill', { billId: bill.id })}
-                  />
+      <View style={styles.groupCard}>
+        {bills.map((bill, index) => {
+          const account = accountLabel(bill.accountId);
+          const done = bill.status !== 'open';
+          return (
+            <View key={bill.id}>
+              {index > 0 ? <View style={styles.rowDivider} /> : null}
+              <View style={styles.billRow}>
+                <View style={styles.billTopRow}>
+                  <Text style={[styles.payee, muted && styles.mutedText]} numberOfLines={1}>
+                    {bill.payee}
+                  </Text>
+                  <Text style={[styles.amount, tone === 'overdue' && styles.overdueText]}>
+                    {formatRupeesFromMinor(remainingMinor(bill))}
+                  </Text>
+                </View>
+                <Text style={styles.meta}>
+                  {BILL_KIND_LABEL[bill.kind]}
+                  {account ? ` · ${account}` : ''}
+                </Text>
+                <Text style={[styles.meta, tone === 'overdue' && styles.overdueText]}>
+                  {dueLabel(bill.dueDate)}
+                  {bill.minDueMinor != null ? ` · Min ${formatRupeesFromMinor(bill.minDueMinor)}` : ''}
+                  {bill.paidMinor > 0 ? ` · Paid ${formatRupeesFromMinor(bill.paidMinor)}` : ''}
+                  {bill.status === 'paid' ? ' · Paid' : bill.status === 'dismissed' ? ' · Dismissed' : ''}
+                </Text>
+                {!done ? (
+                  <View style={styles.actionsRow}>
+                    <BillAction label="Mark paid" icon="check" onPress={() => onMarkPaid(bill)} />
+                    <BillAction label="Link payment" icon="link-variant" onPress={() => onLink(bill)} />
+                    {bill.source === 'manual' ? (
+                      <BillAction
+                        label="Edit"
+                        icon="pencil-outline"
+                        onPress={() => navigation.navigate('EditBill', { billId: bill.id })}
+                      />
+                    ) : null}
+                    <BillAction label="Dismiss" icon="close" onPress={() => onDismiss(bill)} />
+                  </View>
                 ) : null}
-                <BillAction label="Dismiss" icon="close" onPress={() => onDismiss(bill)} />
               </View>
-            ) : null}
-          </Card>
-        );
-      })}
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -291,9 +296,27 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
   empty: { padding: spacing.xl, alignItems: 'center' },
   emptyText: { ...typography.bodyMd, color: c.outline, textAlign: 'center' },
   section: { gap: spacing.sm },
-  sectionTitle: { ...typography.labelLg, color: c.outline, letterSpacing: 0.5 },
+  sectionTitle: {
+    ...typography.labelMd,
+    color: c.outline,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginLeft: spacing.xs,
+  },
   overdueText: { color: c.failedFg },
-  billCard: { gap: spacing.xs },
+  // Dense grouped section: one card, bills split by inset hairlines.
+  groupCard: {
+    backgroundColor: c.surfaceContainerLow,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.outlineVariant,
+    overflow: 'hidden',
+  },
+  billRow: { gap: spacing.xs, padding: spacing.md },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.outlineVariant,
+  },
   billTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   payee: { ...typography.headlineSm, fontSize: 16, color: c.onSurface, flex: 1 },
   amount: { ...typography.headlineSm, fontSize: 16, color: c.onSurface },

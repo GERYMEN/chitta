@@ -22,6 +22,7 @@ import {
   isLiabilityAccount,
 } from '../../../domain/accounts/account.rules';
 import { formatRupeesFromMinor } from '../../../shared/utils/currency';
+import { usePendingDuplicateIds } from '../hooks/usePendingDuplicateIds';
 import { touchesAccount } from '../../../domain/transfers/transfer.rules';
 import { removeAccountMessage } from '../components/removeAccountMessage';
 import { Account, AccountType } from '../../../domain/accounts/account.types';
@@ -40,6 +41,11 @@ import { Bill } from '../../../domain/bills/bill.types';
 import { creditUsage, remainingMinor, billUrgency } from '../../../domain/bills/bill.rules';
 import { useNow } from '../../../shared/hooks/useNow';
 import { BalanceReconcile } from '../components/BalanceReconcile';
+import {
+  differenceDirection,
+  isDifferenceDismissed,
+  reconcileBalance,
+} from '../../../domain/accounts/accountReconcile';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Accounts'>,
@@ -178,8 +184,10 @@ export function AccountsScreen() {
               }
             />
           </View>
-          <Text style={styles.balanceAmount}>
-            {formatRupeesFromMinor(totalTracked, { showPaise: true })}
+          <Text
+            style={[styles.balanceAmount, totalTracked < 0 && styles.liabilityValue]}
+            testID="accounts-total-balance">
+            {formatRupeesFromMinor(totalTracked, { showPaise: true, hideSymbol: true })}
           </Text>
           <Text style={styles.balanceCaption}>
             Across {accounts.length} tracked money sources
@@ -295,6 +303,7 @@ export function AccountsScreen() {
                     <Button
                       label="Restore"
                       variant="ghost"
+                      fullWidth={false}
                       onPress={() => handleRestore(account)}
                     />
                   </Card>
@@ -336,6 +345,11 @@ function AccountCard({
   const liability = isLiabilityAccount(account.type);
   // R5b D-b: used / available credit for credit_card / pay_later accounts.
   const usage = liability ? creditUsage(account.creditLimitMinor, balanceMinor) : null;
+  const balanceContacts = checkBalanceContacts(account);
+  const skipPendingIds = usePendingDuplicateIds();
+  const recon = reconcileBalance(account, transactions, account.id, skipPendingIds);
+  const hasDiff =
+    !!recon && differenceDirection(recon.diffMinor) !== 'none' && !isDifferenceDismissed(account);
 
   return (
     <Card style={styles.accountCard}>
@@ -353,6 +367,12 @@ function AccountCard({
             {account.lastFour ? `•••• ${redactLast4(account.lastFour)}` : 'Physical wallet'}
           </Text>
         </View>
+        {account.isActive ? (
+          <View style={styles.activePill}>
+            <View style={styles.activeDot} />
+            <Text style={styles.activeText}>Active</Text>
+          </View>
+        ) : null}
       </View>
 
       <Text style={styles.balanceRowLabel}>
@@ -361,9 +381,17 @@ function AccountCard({
           : 'Approved Ledger Balance'}
       </Text>
       <Text
-        style={[styles.balanceRowValue, liability && styles.liabilityValue]}
+        style={[
+          styles.balanceRowValue,
+          (liability || balanceMinor < 0) && styles.liabilityValue,
+        ]}
+        testID={`account-balance-${account.id}`}
       >
-        {formatRupeesFromMinor(Math.abs(balanceMinor), { showPaise: true })}
+        {/* A liability shows what is owed (positive, red). A bank / cash
+            balance is a plain signed number: overdrawn = red "-2,500.00". */}
+        {liability
+          ? formatRupeesFromMinor(Math.abs(balanceMinor), { showPaise: true })
+          : formatRupeesFromMinor(balanceMinor, { showPaise: true, hideSymbol: true })}
       </Text>
 
       {/* R6: the bank-SMS balance, the difference and how to act on it. */}
@@ -426,31 +454,69 @@ function AccountCard({
         </View>
       ) : null}
 
-      {/* R5g item 22: verified balance-enquiry numbers only (tel: link, no SMS). */}
-      {checkBalanceContacts(account).slice(0, 1).map(contact => (
+      {/* Per-bank balance enquiry: compact icon buttons — SMS (sms:) + missed
+          call (tel:). A phone intent only; nothing is sent automatically. */}
+      <View style={styles.cardDivider} />
+      <View style={styles.bottomRow}>
+        <Text style={styles.bottomLabel}>
+          {balanceContacts.length > 0 ? 'Check balance' : ''}
+        </Text>
+        {balanceContacts.map((contact, i) => (
+          <Pressable
+            key={contact.url}
+            onPress={() => Linking.openURL(contact.url).catch(() => undefined)}
+            style={({ pressed }) => [styles.balanceCheckBtn, pressed && styles.pressedBtn]}
+            accessibilityRole="button"
+            accessibilityLabel={`${contact.label} for ${account.name}`}
+            testID={`check-balance-${account.id}-${i}`}>
+            <Icon
+              name={contact.method === 'sms' ? 'message-text-outline' : 'phone-outline'}
+              size={18}
+              color={c.primary}
+            />
+          </Pressable>
+        ))}
         <Pressable
-          key={contact.telUrl}
-          onPress={() => Linking.openURL(contact.telUrl).catch(() => undefined)}
-          style={styles.unlinkAction}
+          onPress={() => openAccountMenu({ account, hasDiff, openBill, onOpenBills, onRemove })}
+          style={({ pressed }) => [styles.balanceCheckBtn, pressed && styles.pressedBtn]}
           accessibilityRole="button"
-          accessibilityLabel={`Check balance for ${account.name}`}
-          testID={`check-balance-${account.id}`}>
-          <Text style={styles.unlinkLabel}>
-            {contact.type === 'missed_call' ? 'Check balance (missed call)' : 'Check balance'}
-          </Text>
+          accessibilityLabel={`More options for ${account.name}`}
+          testID={`account-more-${account.id}`}>
+          <Icon name="dots-vertical" size={18} color={c.onSurfaceVariant} />
         </Pressable>
-      ))}
-
-      <Pressable
-        onPress={onRemove}
-        style={styles.removeAction}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove account ${account.name}`}>
-        <Icon name="trash-can-outline" size={18} color={c.error} />
-        <Text style={styles.removeLabel}>Remove account</Text>
-      </Pressable>
+      </View>
     </Card>
   );
+}
+
+/** The ⋮ overflow menu: statement (if any), hide bank-SMS difference, remove. */
+function openAccountMenu({
+  account,
+  hasDiff,
+  openBill,
+  onOpenBills,
+  onRemove,
+}: {
+  account: Account;
+  hasDiff: boolean;
+  openBill: Bill | null;
+  onOpenBills: () => void;
+  onRemove: () => void;
+}) {
+  const actions: Parameters<typeof showDialog>[0]['actions'] = [];
+  if (openBill) actions.push({ label: 'View statement', variant: 'ghost', onPress: onOpenBills });
+  if (hasDiff) {
+    actions.push({
+      label: 'Hide bank-SMS difference',
+      variant: 'ghost',
+      onPress: () => {
+        useTransactionsStore.getState().dismissBalanceDifference(account.id).catch(() => undefined);
+      },
+    });
+  }
+  actions.push({ label: 'Remove account', variant: 'destructive', onPress: onRemove });
+  actions.push({ label: 'Cancel', variant: 'ghost' });
+  showDialog({ title: account.name, icon: 'dots-horizontal', actions });
 }
 
 const makeStyles = (c: ColorTokens) => StyleSheet.create({
@@ -625,6 +691,43 @@ const makeStyles = (c: ColorTokens) => StyleSheet.create({
     ...typography.labelLg,
     color: c.primary,
   },
+  activePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    backgroundColor: c.approvedBg,
+    alignSelf: 'flex-start',
+  },
+  activeDot: { width: 6, height: 6, borderRadius: radii.full, backgroundColor: c.approvedFg },
+  activeText: { ...typography.labelSm, color: c.approvedFg },
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.outlineVariant,
+    marginTop: spacing.md,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  bottomLabel: {
+    ...typography.labelMd,
+    color: c.outline,
+    flex: 1,
+  },
+  balanceCheckBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    backgroundColor: c.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressedBtn: { opacity: 0.6 },
   deletedHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

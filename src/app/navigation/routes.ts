@@ -17,6 +17,7 @@ export const Routes = {
   Uncategorised: 'Uncategorised',
   Review: 'Review',
   Insights: 'Insights',
+  Settings: 'Settings',
   Onboarding: 'Onboarding',
   ProfileSetup: 'ProfileSetup',
   Permissions: 'Permissions',
@@ -92,6 +93,8 @@ export type RootStackParamList = {
   Review: undefined;
   /** R4: Home "Where it went → See all" (stack screen — the 4-tab cap stays). */
   Insights: undefined;
+  /** Settings screen (Home gear): app config rows, not profile/People. */
+  Settings: undefined;
   Onboarding: undefined;
   ProfileSetup: undefined;
   Permissions: undefined;

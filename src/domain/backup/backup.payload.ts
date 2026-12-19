@@ -48,8 +48,8 @@ export type BackupErrorCode =
 /** Fixed, data-free messages (never a value from the file or the DB). */
 export const BACKUP_ERROR_MESSAGES: Record<BackupErrorCode, string> = {
   cancelled: 'No file was picked.',
-  not_backup: 'This file is not a Tracker backup, or it is damaged.',
-  too_new: 'Backup is from a newer app — update Tracker first.',
+  not_backup: 'This file is not a Chittaa backup, or it is damaged.',
+  too_new: 'Backup is from a newer app — update Chittaa first.',
   bad_password: 'Wrong password or damaged file.',
   incomplete: 'This backup is incomplete or damaged.',
   busy: 'Wait for the SMS sync to finish, then try again.',

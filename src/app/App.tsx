@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useEffect, useState } from 'react';
 import { ActivityIndicator, StatusBar, StyleSheet, View } from 'react-native';
 import { AppProviders } from './providers/AppProviders';
 import { RootNavigator } from './navigation/RootNavigator';
@@ -16,6 +16,8 @@ import { initSecurityOnLaunch } from '../features/security/securitySettings';
 import { AppLockGate } from '../features/security/components/AppLockGate';
 import { startNotificationReconciler } from '../features/notifications/reconcile';
 import { useChainSuggestions } from '../features/sms-sync/rules/chaining';
+import { SplashVideo } from '../features/splash/components/SplashVideo';
+import { SPLASH_BACKGROUND } from '../features/splash/splashAsset';
 
 /** R12: the theme provider sits above everything that reads colours (incl. the nav container). */
 export function App() {
@@ -35,6 +37,9 @@ function AppRoot() {
   const hydrate = useTransactionsStore(state => state.hydrate);
   // R9a: no screen is drawn until Hide amounts / secure screen are applied.
   const [securityReady, setSecurityReady] = useState(false);
+  // Launch splash + loading clip (see splashPlan.ts); once per app start.
+  const [splashDone, setSplashDone] = useState(false);
+  const onSplashDone = useCallback(() => setSplashDone(true), []);
 
   useEffect(() => {
     // R4c: delete any feedback screenshot left from a previous run.
@@ -69,7 +74,8 @@ function AppRoot() {
   return (
     <AppProviders>
       {/* R9b: opaque lock overlay above everything while the app lock is engaged. */}
-      <AppLockGate ready={isHydrated && securityReady}>
+      {/* The lock (and its fingerprint prompt) starts after the splash, not under it. */}
+      <AppLockGate ready={isHydrated && securityReady && splashDone}>
         <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
         {isHydrated && securityReady ? (
           <>
@@ -86,6 +92,14 @@ function AppRoot() {
         <SnackbarHost />
         <DialogHost />
       </AppLockGate>
+      {splashDone ? null : (
+        <SplashVideo
+          firstOpen={isHydrated ? !hasOnboarded : null}
+          appReady={isHydrated && securityReady}
+          onDone={onSplashDone}
+          backgroundColor={SPLASH_BACKGROUND}
+        />
+      )}
     </AppProviders>
   );
 }

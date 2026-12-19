@@ -121,9 +121,9 @@ describe('Insights screen (R4)', () => {
     const r = await renderScreen();
     const all = texts(r);
     expect(all).toEqual(expect.arrayContaining(['Insights', '₹1,000', '₹250', '+₹750']));
-    expect(byPrefix(r, 'chart-bar-cat-').map(b => b.props.accessibilityLabel)).toEqual([
-      'QA Category A: ₹200, 1 item, 80% of spend',
-      'QA Category B: ₹50, 1 item, 20% of spend',
+    expect(byPrefix(r, 'where-it-went-legend-cat-').map(b => b.props.accessibilityLabel)).toEqual([
+      'QA Category A, 80%, ₹200',
+      'QA Category B, 20%, ₹50',
     ]);
     expect(byPrefix(r, 'chart-bar-2026-').map(b => b.props.accessibilityLabel)).toEqual([
       'August 2026: spent ₹0, income ₹0',
@@ -144,10 +144,10 @@ describe('Insights screen (R4)', () => {
     expect(texts(r)).toContain('Spent ₹70 · Income ₹0');
   });
 
-  it('a category bar opens Transactions filtered to it (+ the period); the selector is shared', async () => {
+  it('a category legend row opens Transactions filtered to it (+ the period); the selector is shared', async () => {
     const r = await renderScreen();
     await ReactTestRenderer.act(async () => {
-      byPrefix(r, 'chart-bar-cat-b')[0].props.onPress();
+      byPrefix(r, 'where-it-went-legend-cat-b')[0].props.onPress();
     });
     expect(useTransactionsStore.getState().transactionFilters).toEqual({
       ...DEFAULT_TRANSACTION_FILTERS,
@@ -158,8 +158,8 @@ describe('Insights screen (R4)', () => {
       byPrefix(r, 'period-chip-3M')[0].props.onPress();
     });
     expect(useTransactionsStore.getState().selectedPeriod).toBe('3M');
-    expect(byPrefix(r, 'chart-bar-cat-a')[0].props.accessibilityLabel).toBe(
-      'QA Category A: ₹270, 2 items, 84% of spend',
+    expect(byPrefix(r, 'where-it-went-legend-cat-a')[0].props.accessibilityLabel).toBe(
+      'QA Category A, 84%, ₹270',
     );
   });
 

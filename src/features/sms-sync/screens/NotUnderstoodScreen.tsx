@@ -177,7 +177,7 @@ export function NotUnderstoodScreen() {
         ListHeaderComponent={
           visible.length > 0 ? (
             <Text style={styles.intro}>
-              These look like bank messages, but Tracker could not read a transaction from them.
+              These look like bank messages, but Chittaa could not read a transaction from them.
               Tap one to see it (read live from your inbox, not stored).
             </Text>
           ) : undefined
@@ -222,8 +222,8 @@ export function NotUnderstoodScreen() {
                     <>
                       <Text style={styles.status} testID="not-understood-denied">
                         {open.blocked
-                          ? 'SMS access is blocked. Allow SMS for Tracker in Settings to view this message.'
-                          : 'Tracker needs SMS access to read this message live from your inbox. Nothing is stored.'}
+                          ? 'SMS access is blocked. Allow SMS for Chittaa in Settings to view this message.'
+                          : 'Chittaa needs SMS access to read this message live from your inbox. Nothing is stored.'}
                       </Text>
                       <Button
                         label={open.blocked ? 'Open Settings' : 'Allow SMS access'}

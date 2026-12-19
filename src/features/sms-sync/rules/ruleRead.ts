@@ -3,7 +3,7 @@ import { CONFIDENCE_HIGH } from '../../../domain/transactions/transaction.rules'
 import { formatRupeesPlain } from '../../../shared/utils/currency';
 import { bankCanonicalForText } from '../normalizeAccountKey';
 import { normalizeAccountKeyV1 } from '../legacy/normalizeAccountKeyV1';
-import { cleanPayee, cleanVpa, toMinor } from '../parser/extract';
+import { cleanPayee, cleanVpa, isDebitBalanceAt, toBalanceMinor, toMinor } from '../parser/extract';
 import { institutionDisplayName, V1_CANONICALS } from '../parser/institutions';
 import type { SenderInfo } from '../parser/senders';
 import { refDigestFor, smsContentHash } from '../smsIdentity';
@@ -108,6 +108,20 @@ function amountOf(value: string | boolean | undefined): number | null {
   const s = str(value);
   if (!s || !/^\d[\d,]*(?:\.\d{1,2})?$/.test(s)) return null;
   return toMinor(s);
+}
+
+/**
+ * The template's account_balance: 0 kept (an emptied account is a real
+ * balance), and negative when the body marks that figure as a debit balance
+ * ("Bal Rs.1,234.50 Dr") — the capture group itself never holds the sign.
+ */
+function balanceOf(value: string | boolean | undefined, body: string): number | null {
+  const s = str(value);
+  if (!s || !/^\d[\d,]*(?:\.\d{1,2})?$/.test(s)) return null;
+  const minor = toBalanceMinor(s);
+  if (minor == null) return null;
+  const at = body.lastIndexOf(s);
+  return at >= 0 && minor > 0 && isDebitBalanceAt(body, at + s.length) ? -minor : minor;
 }
 
 function refTypeOf(record: RuleRecord): RuleRefType | null {
@@ -289,7 +303,7 @@ function buildTransaction(
     ...(setAsExpense ? { setAccountAsExpense: true } : {}),
     ...(setNoPos ? { setNoPos: true } : {}),
     ...(f.recurring === true ? { recurring: true } : {}),
-    ...(amountOf(f.account_balance) != null ? { balanceMinor: amountOf(f.account_balance) as number } : {}),
+    ...(balanceOf(f.account_balance, body) != null ? { balanceMinor: balanceOf(f.account_balance, body) as number } : {}),
     ...(chaining && f.enable_chaining === true
       ? {
           chain: {

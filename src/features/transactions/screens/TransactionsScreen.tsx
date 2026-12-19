@@ -14,6 +14,8 @@ import {
   selectDeletedAccounts,
 } from '../state/transactionsStore';
 import { accountDisplayLabel } from '../../../domain/accounts/account.rules';
+import { rowBalanceFor } from '../../../domain/accounts/runningBalance';
+import { useRunningBalances } from '../hooks/useRunningBalances';
 import {
   canResetFilters,
   DEFAULT_TRANSACTION_FILTERS,
@@ -45,6 +47,7 @@ import {
   periodPhrase,
 } from '../../insights/insightLabels';
 import { redactLast4, redactText, useRedacted } from '../../../shared/privacy/redaction';
+import { ProfileSettingsSheet } from '../../profile/components/ProfileSettingsSheet';
 import { TourTarget } from '../../tour/components/TourTarget';
 import { ALL_AUTO_TAGS } from '../../../domain/tags/tag.rules';
 
@@ -70,6 +73,7 @@ export function TransactionsScreen() {
   const customTags = useTransactionsStore(state => state.tags);
   const tagLinks = useTransactionsStore(state => state.tagLinks);
   const [picker, setPicker] = useState<Picker>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   // R4: one injected now (device clock, refreshed on focus) feeds the period
   // range AND the TODAY/YESTERDAY headers (fixes B1); the period is shared
   // with Home through the store.
@@ -108,6 +112,8 @@ export function TransactionsScreen() {
 
   const selectedAccount = accounts.find(a => a.id === filters.accountId) ?? null;
   const selectedCategory = categories.find(c => c.id === filters.categoryId) ?? null;
+  const balances = useRunningBalances();
+  const accountById = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts]);
   const categoryById = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
   // Filters are for finding things, so archived categories stay filterable —
   // listed under their own heading, like deleted accounts.
@@ -143,7 +149,17 @@ export function TransactionsScreen() {
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <>
-            <Text style={styles.title}>Transactions</Text>
+            <View style={styles.titleRow}>
+              <Text style={styles.title}>Transactions</Text>
+              <Pressable
+                onPress={() => setProfileOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Profile and review tools"
+                testID="transactions-profile"
+                style={({ pressed }) => [styles.avatar, pressed && styles.avatarPressed]}>
+                <Icon name="account" size={18} color={pal.onBrand} />
+              </Pressable>
+            </View>
             <Text style={styles.subtitle} testID="transactions-subtitle">
               {filtering
                 ? `Showing ${filtered.length} of ${inPeriodCount} settled · ${periodCaption}`
@@ -288,23 +304,38 @@ export function TransactionsScreen() {
             />
           </View>
         )}
-        renderItem={({ item }) => {
+        renderItem={({ item, index, section }) => {
           const visual = getCategoryVisual(item.categoryId, categoryById.get(item.categoryId), pal);
+          const isFirst = index === 0;
+          const isLast = index === section.data.length - 1;
+          const balanceSide =
+            item.type === 'transfer' && filters.accountId && item.transferAccountId === filters.accountId
+              ? filters.accountId
+              : item.accountId;
           return (
-            <TransactionRow
-              merchantName={item.merchantName}
-              subtitle={
-                item.type === 'transfer'
-                  ? transferRowSubtitle(item, accounts, filters.accountId)
-                  : formatTransactionTimestamp(item.occurredAt, now)
-              }
-              amountMinor={item.amountMinor}
-              type={item.type}
-              status={item.status}
-              tag={isLinkedRefund(item) ? 'Refund' : null}
-              icon={<Icon name={visual.icon} size={22} color={visual.iconColor} />}
-              onPress={() => navigation.navigate('TransactionDetail', { transactionId: item.id })}
-            />
+            <View
+              style={[
+                styles.dayCard,
+                isFirst && styles.dayCardFirst,
+                isLast && styles.dayCardLast,
+              ]}>
+              {!isFirst ? <View style={styles.rowDivider} /> : null}
+              <TransactionRow
+                merchantName={item.merchantName}
+                subtitle={
+                  item.type === 'transfer'
+                    ? transferRowSubtitle(item, accounts, filters.accountId)
+                    : formatTransactionTimestamp(item.occurredAt, now)
+                }
+                amountMinor={item.amountMinor}
+                type={item.type}
+                status={item.status}
+                tag={isLinkedRefund(item) ? 'Refund' : null}
+                balance={rowBalanceFor(item, balanceSide, balances, accountById.get(balanceSide))}
+                icon={<Icon name={visual.icon} size={22} color={visual.iconColor} />}
+                onPress={() => navigation.navigate('TransactionDetail', { transactionId: item.id })}
+              />
+            </View>
           );
         }}
       />
@@ -417,6 +448,8 @@ export function TransactionsScreen() {
           />
         ))}
       </BottomSheet>
+
+      <ProfileSettingsSheet visible={profileOpen} onClose={() => setProfileOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -512,9 +545,25 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
     padding: spacing.screen,
     paddingBottom: spacing.xl * 2,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   title: {
     ...typography.headlineLgMobile,
     color: pal.onSurface,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: pal.primaryContainer, // logo green, as Home
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarPressed: {
+    opacity: 0.6,
   },
   subtitle: {
     ...typography.bodyMd,
@@ -625,11 +674,38 @@ const makeStyles = (pal: ColorTokens) => StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: spacing.md,
-    marginBottom: spacing.xs,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
   },
   sectionTitle: {
     ...typography.labelLg,
     color: pal.outline,
     letterSpacing: 0.5,
+  },
+  // Dense grouped day card: one card per day, rows split by inset hairlines.
+  dayCard: {
+    backgroundColor: pal.surfaceContainerLow,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: pal.outlineVariant,
+    paddingHorizontal: spacing.md,
+  },
+  dayCardFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: spacing.xs,
+  },
+  dayCardLast: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    paddingBottom: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: pal.outlineVariant,
+    marginLeft: 48 + spacing.md,
   },
 });

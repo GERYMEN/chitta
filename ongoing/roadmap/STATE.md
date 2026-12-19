@@ -35,6 +35,7 @@ failed foreground check (competitor-research lesson).
 | R12 | Dark theme (System/Light/Dark) | DONE on main — R12-dark-theme.md. No migration/dependency/permission. colors.ts -> lightColors/darkColors (64 keys parity-tested, 44 dark derived — DESIGN.md had no dark hex); ThemeProvider + useColors()/useTheme() + makeStyles(c); 96 files migrated off static import; theme_mode setting. QA-1: Dark switches cleanly, no crash. Known limit: contrast is derived + unverified — needs a device eyeball. |
 | R7 | SMS coverage | DROPPED — leftovers merged into R5j (user, proposal D4). |
 | R13 | Loan accounts | optional — not built |
+| R14 | Balance on every transaction | CODE DONE, uncommitted on main (next to owner WIP), device pass pending. Migration 18 (transactions.sms_balance_minor, backup sinceVersion 18). Bank SMS "Avl Bal" stored per row (null for credit card / pay-later, multi-record SMS, manual rows); known rows get it on "Re-read messages" (fills NULL only). Pure running balance (src/domain/accounts/runningBalance.ts): per account, approved rows, both transfer sides; rows before the balance anchor are worked back and marked estimated (~). Rows show bank figure when present else tracked; mismatch = warning dot + detail note. Meaning conversion that moves a row to another account drops its bank figure (undo does not restore; re-read does). CSV export unchanged. |
 
 ## Decisions log
 
@@ -136,3 +137,32 @@ failed foreground check (competitor-research lesson).
   (9bd9118). STILL OWED: R5e has no device script; end-to-end write-flows
   (create budget / split IOU / attach a real receipt / biometric unlock /
   notification fire) + dark-theme contrast are a manual device pass, not yet run.
+- 2026-12-12: RCS BUSINESS MESSAGES NOT READ (owner report: SBI Card spend +
+  payment alerts visible in Google Messages, missing in Tracker). ROOT CAUSE
+  (device-confirmed over adb, counts only): card/bank brands now send alerts
+  as RCS Business Messaging; Google Messages stores them in the MMS store
+  (content://mms msg_box=1, date in SECONDS, text in content://mms/part
+  text/plain, FROM addr type 137 = "<brand>_<agentid>_agent@rbm.goog"), never
+  content://sms. Tracker read only content://sms/inbox and auto-read fired only
+  on SMS_RECEIVED. FIX (CODE DONE, uncommitted, on main next to the owner's
+  UI-redesign edits; no migration / permission / dependency — READ_SMS covers
+  the MMS store): RcsBusinessMessages.kt reads ONLY @rbm.goog-agent rows (text
+  read only after the FROM check; address never logged); SmsReaderModule
+  readRcsBusinessPage / countRcsBusinessSince + readById "rcs-<id>"; syncSms
+  second source over the same window + one-time catch-up from the sync start
+  (app_settings sms_rcs_catchup pending|done; an RCS read error never fails a
+  sync, re-arms the catch-up, never prunes new-account candidates); senders.ts
+  maps 23 bank/card RBM brands to their DLT issuer header (unlisted agents =
+  'other'); RCS senders need an account/card mention in the reader (RCS has no
+  -P promo marker); RcsAutoReadJobService = JobScheduler content trigger on
+  content://mms (one id, re-armed on finish, watchdog), armed by
+  SmsAutoReadModule / SmsReceivedReceiver / boot; its baseline passes a
+  business message only after the JS hand-off. Adversarial review: 1 major
+  (A/B job-id race) + 2 minor confirmed and fixed, 3 refuted; re-review of the
+  fixes: 3 more in the job (baseline stored before hand-off, re-arm after
+  toggle-off, wake on a deleted row) fixed, 4 refuted. Gates green: tsc,
+  eslint 0 errors, jest 184 suites/2871 tests, assembleDebug, leak 0. Known
+  limits: Samsung Messages keeps RCS in content://im/chat (not read); a card
+  payment with no last-4 waits as a "New accounts found" suggestion
+  (pre-existing); the one-time catch-up can undercount a stored candidate's
+  txn count. DEVICE VERIFY PENDING (phone still on 0.10.0-beta, 2026-12-01).

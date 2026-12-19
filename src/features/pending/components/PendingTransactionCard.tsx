@@ -14,6 +14,7 @@ import { redactText, useRedacted } from '../../../shared/privacy/redaction';
 import { isRuleDisagreementRow } from '../../sms-sync/smsSyncLogic';
 import { isWaitingForMatchingAlert, useChainSuggestions } from '../../sms-sync/rules/chaining';
 import { MeaningCard } from '../../meaning/components/MeaningCard';
+import { balanceMoneyText } from '../../transactions/balanceText';
 
 /** R5g N1: the template and the reader read this SMS differently. */
 export const RULE_DISAGREEMENT_NOTE = 'Check this one: two readers disagree';
@@ -24,6 +25,12 @@ export interface PendingTransactionCardProps {
   transaction: Transaction;
   onApprove: (transaction: Transaction) => void;
   onReview: (transaction: Transaction) => void;
+  /**
+   * Dense "Vibrant Pulse" mode: drop the floating Card chrome so the row sits
+   * inside a grouped queue card (the parent draws background + inset dividers).
+   * Shows the confidence as an amber % badge instead of the tier chip.
+   */
+  bare?: boolean;
 }
 
 const CHANNEL_LABEL: Record<Transaction['paymentMethod'], string> = {
@@ -43,6 +50,7 @@ export function PendingTransactionCard({
   transaction,
   onApprove,
   onReview,
+  bare = false,
 }: PendingTransactionCardProps) {
   const pal = useColors();
   const styles = useMemo(() => makeStyles(pal), [pal]);
@@ -57,9 +65,10 @@ export function PendingTransactionCard({
   const category = categories.find(c => c.id === transaction.categoryId);
   const visual = getCategoryVisual(transaction.categoryId, category, pal);
   const tier = confidenceTier(transaction.confidenceScore);
+  const score = transaction.confidenceScore;
 
-  return (
-    <Card style={styles.card}>
+  const body = (
+    <>
       <View style={styles.topRow}>
         <View style={[styles.avatar, { backgroundColor: visual.backgroundColor }]}>
           <Icon name={visual.icon} size={22} color={visual.iconColor} />
@@ -70,7 +79,21 @@ export function PendingTransactionCard({
             {formatTransactionTimestamp(transaction.occurredAt)} · {CHANNEL_LABEL[transaction.paymentMethod]}
           </Text>
         </View>
-        <AmountText amountMinor={transaction.amountMinor} type={transaction.type} variant="headlineSm" />
+        <View style={styles.trailing}>
+          <AmountText amountMinor={transaction.amountMinor} type={transaction.type} variant="headlineSm" />
+          {typeof transaction.smsBalanceMinor === 'number' ? (
+            // R14: what the bank SMS said is left after this one. Ingest
+            // already drops it for cards / pay-later, so no label switch here.
+            <Text style={styles.bankBalance} testID="pending-balance">
+              Bal {balanceMoneyText(transaction.smsBalanceMinor)}
+            </Text>
+          ) : null}
+          {bare && score != null ? (
+            <View style={styles.confBadge} testID="pending-confidence-badge">
+              <Text style={styles.confBadgeText}>{Math.round(score)}%</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {isRuleDisagreementRow(transaction) ? (
@@ -91,10 +114,12 @@ export function PendingTransactionCard({
             tone={category.id === UNCATEGORISED_ID ? 'pending' : 'neutral'}
           />
         ) : null}
-        <Chip
-          label={tier === 'high' ? 'High confidence' : tier === 'needsReview' ? 'Needs review' : 'Uncertain'}
-          tone={tier === 'high' ? 'approved' : 'pending'}
-        />
+        {!bare ? (
+          <Chip
+            label={tier === 'high' ? 'High confidence' : tier === 'needsReview' ? 'Needs review' : 'Uncertain'}
+            tone={tier === 'high' ? 'approved' : 'pending'}
+          />
+        ) : null}
       </View>
 
       {meaning ? <MeaningCard suggestion={meaning} transaction={transaction} /> : null}
@@ -116,13 +141,39 @@ export function PendingTransactionCard({
           style={styles.reviewButton}
         />
       </View>
-    </Card>
+    </>
   );
+
+  if (bare) return <View style={styles.bare}>{body}</View>;
+  return <Card style={styles.card}>{body}</Card>;
 }
 
 const makeStyles = (pal: ColorTokens) => StyleSheet.create({
   card: {
     gap: spacing.md,
+  },
+  bare: {
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+  },
+  trailing: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  bankBalance: {
+    ...typography.labelSm,
+    color: pal.outline,
+    marginTop: 2,
+  },
+  confBadge: {
+    paddingHorizontal: spacing.xs + 2,
+    paddingVertical: 1,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(254, 165, 31, 0.20)',
+  },
+  confBadgeText: {
+    ...typography.labelSm,
+    color: pal.tertiary,
   },
   topRow: {
     flexDirection: 'row',

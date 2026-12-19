@@ -35,6 +35,7 @@ export function rowToTransaction(row: SqlRow): Transaction {
     smsContentHash: asNullableString(row.sms_content_hash),
     refDigest: asNullableString(row.ref_digest),
     receiptPath: asNullableString(row.receipt_path),
+    smsBalanceMinor: asNullableNumber(row.sms_balance_minor),
     createdAt: asString(row.created_at),
     updatedAt: asString(row.updated_at),
   };
@@ -67,6 +68,7 @@ export function transactionToRow(transaction: Transaction): SqlWriteRow {
     sms_content_hash: transaction.smsContentHash ?? null,
     ref_digest: transaction.refDigest ?? null,
     receipt_path: transaction.receiptPath ?? null,
+    sms_balance_minor: transaction.smsBalanceMinor ?? null,
     created_at: transaction.createdAt,
     updated_at: transaction.updatedAt,
   };

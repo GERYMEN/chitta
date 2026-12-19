@@ -294,6 +294,49 @@ export function startsBeforeRecords(range: PeriodRange, earliestIso: string | nu
 }
 
 /**
+ * Count of approved spend rows (an expense or a linked refund) dated in the
+ * range — the "N txns logged" figure under the SPENT total.
+ */
+export function spendTxnCount<T extends Row>(
+  transactions: ReadonlyArray<T>,
+  range: PeriodRange,
+): number {
+  const bounds = boundsOf(range);
+  let count = 0;
+  for (const t of transactions) {
+    if (t.status === 'approved' && isSpendRow(t) && inBounds(t.occurredAt, bounds)) count += 1;
+  }
+  return count;
+}
+
+/**
+ * The equal-length window immediately before `range` (period-on-period
+ * compare: "vs … last mo"). `to` is one ms before this range starts.
+ */
+export function previousRange(range: PeriodRange): PeriodRange {
+  const lenMs = range.to.getTime() - range.from.getTime();
+  const toMs = range.from.getTime() - 1;
+  return { from: new Date(toMs - lenMs), to: new Date(toMs) };
+}
+
+/** Fractional change current vs previous (0.12 = +12%); null when no >0 baseline. */
+export function percentChange(currentMinor: number, previousMinor: number): number | null {
+  if (!(previousMinor > 0)) return null;
+  return (currentMinor - previousMinor) / previousMinor;
+}
+
+/**
+ * Mean spend across the COMPLETE (non-partial) months of a trend window —
+ * the "Average Burn" figure. 0 when no month is complete.
+ */
+export function averageBurnMinor(buckets: ReadonlyArray<MonthBucket>): number {
+  const complete = buckets.filter(b => !b.partial);
+  if (complete.length === 0) return 0;
+  const sum = complete.reduce((total, b) => total + b.spendMinor, 0);
+  return Math.round(sum / complete.length);
+}
+
+/**
  * "N pending not included": pending rows dated in the range that WOULD
  * count once approved (income/expense; never transfers/twins/duplicates).
  */

@@ -1,38 +1,35 @@
-/** R5g item 22 — "Check balance" contacts: verified tel: numbers only. */
-import bundled from '../rules.json';
-import type { RulesDocument } from '../rules.types';
-import { compileRules } from '../rulesLoader';
+/** "Check balance" contacts: per-bank missed-call + send-SMS, from balanceCheck.data. */
 import { checkBalanceContacts } from '../checkBalance';
 
-const doc = bundled as unknown as RulesDocument;
-
-describe('item 22: misc_information.get_balance', () => {
-  it('bundled rules have no verified number → nothing is shown', () => {
-    expect(checkBalanceContacts({ name: 'HDFC Bank', type: 'bank' }, compileRules(doc))).toEqual([]);
+describe('checkBalanceContacts', () => {
+  it('bank: offers the SMS keyword and the missed-call number', () => {
+    const out = checkBalanceContacts({ name: 'HDFC Bank', type: 'bank', lastFour: '4821' });
+    expect(out).toEqual([
+      { method: 'sms', url: `sms:7308080808?body=${encodeURIComponent('Balance')}`, label: 'Check balance by SMS (Balance)' },
+      { method: 'call', url: 'tel:18002703333', label: 'Check balance (missed call)' },
+    ]);
   });
 
-  it('shows verified call / missed-call numbers for the matching account type only; never sms', () => {
-    const copy = JSON.parse(JSON.stringify(doc)) as RulesDocument;
-    copy.rules.find(r => r.name === 'hdfc')!.misc_information = {
-      get_balance: [
-        {
-          account_type: 'bank',
-          contact_info: [
-            { type: 'missed_call', numbers: ['1800 000 0000'], verified: true },
-            { type: 'call', numbers: ['18000000001'], verified: false },
-            { type: 'sms', numbers: ['50000'], verified: true },
-          ],
-        },
-        { account_type: 'credit_card', contact_info: [{ type: 'call', numbers: ['18000000002'], verified: true }] },
-      ],
-    };
-    const rules = compileRules(copy);
-    expect(checkBalanceContacts({ name: 'HDFC Bank', type: 'bank' }, rules)).toEqual([
-      { type: 'missed_call', telUrl: 'tel:18000000000' },
+  it('credit card: uses the card entry and fills XXXX with the last 4', () => {
+    const out = checkBalanceContacts({ name: 'HDFC Credit Card', type: 'credit_card', lastFour: '1234' });
+    expect(out).toEqual([
+      { method: 'sms', url: `sms:5676712?body=${encodeURIComponent('CCBAL 1234')}`, label: 'Check balance by SMS (CCBAL 1234)' },
     ]);
-    expect(checkBalanceContacts({ name: 'HDFC Credit Card', type: 'credit_card' }, rules)).toEqual([
-      { type: 'call', telUrl: 'tel:18000000002' },
-    ]);
-    expect(checkBalanceContacts({ name: 'My wallet', type: 'cash' }, rules)).toEqual([]);
+  });
+
+  it('keeps the XXXX placeholder when the account has no last 4', () => {
+    const out = checkBalanceContacts({ name: 'ICICI', type: 'credit_card', lastFour: null });
+    expect(out[0].url).toContain(encodeURIComponent('IBALCC XXXXXX'));
+  });
+
+  it('no contacts for cash / unknown banks', () => {
+    expect(checkBalanceContacts({ name: 'Cash', type: 'cash' })).toEqual([]);
+    expect(checkBalanceContacts({ name: 'Some Random Bank', type: 'bank' })).toEqual([]);
+  });
+
+  it('a upi account uses the bank entry', () => {
+    const out = checkBalanceContacts({ name: 'SBI', type: 'upi' });
+    expect(out.some(c => c.method === 'call' && c.url === 'tel:+919223766666')).toBe(true);
+    expect(out.some(c => c.method === 'sms' && c.url.startsWith('sms:09223866666'))).toBe(true);
   });
 });
