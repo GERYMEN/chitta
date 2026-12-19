@@ -1,5 +1,6 @@
 import { getDatabase } from '../db/connection';
 import { IouShare, Person } from '../../domain/iou/iou.types';
+import { changedShareFields, IouSharePatch } from '../../domain/iou/iou.rules';
 import { Transaction } from '../../domain/transactions/transaction.types';
 import { asNullableString, asNumber, asString, SqlRow } from '../mappers/coerce';
 import { auditRepository, SqlExecutor } from './audit.repository';
@@ -162,4 +163,57 @@ async function remove(share: IouShare, unlinkedCredit: Transaction | null = null
   });
 }
 
-export const iouShareRepository = { listAll, addShares, settle, undoSettle, remove };
+/**
+ * Edit an OPEN share (amount / note / due date / direction). The row is re-read
+ * inside the transaction: a share that is gone or settled meanwhile is not
+ * touched (null). Writes the row + one 'iou_share_edited' audit (field names
+ * only, never the note text). Returns the share before and after.
+ */
+async function update(
+  shareId: string,
+  patch: IouSharePatch,
+): Promise<{ before: IouShare; after: IouShare } | null> {
+  let outcome: { before: IouShare; after: IouShare } | null = null;
+  await getDatabase().transaction(async tx => {
+    const result = await tx.execute('SELECT * FROM iou_shares WHERE id = ?', [shareId]);
+    const row = result.rows?.[0];
+    if (!row) return;
+    const before = rowToShare(row as SqlRow);
+    if (before.settledAt != null) return;
+    const fields = changedShareFields(before, patch);
+    if (fields.length === 0) {
+      outcome = { before, after: before };
+      return;
+    }
+    const after: IouShare = {
+      ...before,
+      amountMinor: patch.amountMinor,
+      note: patch.note,
+      dueAt: patch.dueAt,
+      direction: before.sourceTransactionId != null ? before.direction : patch.direction,
+    };
+    await tx.execute('UPDATE iou_shares SET amount_minor = ?, note = ?, due_at = ?, direction = ? WHERE id = ?', [
+      after.amountMinor,
+      after.note,
+      after.dueAt,
+      after.direction,
+      after.id,
+    ]);
+    await auditRepository.insert(tx, {
+      eventType: 'iou_share_edited',
+      actor: 'user',
+      metadata: {
+        kind: 'iou_share_edited',
+        shareId: after.id,
+        personId: after.personId,
+        direction: after.direction,
+        amountMinor: after.amountMinor,
+        fields,
+      },
+    });
+    outcome = { before, after };
+  });
+  return outcome;
+}
+
+export const iouShareRepository = { listAll, addShares, settle, undoSettle, remove, update };

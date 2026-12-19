@@ -47,7 +47,7 @@ export function DueBillsBanner({ onPress }: { onPress: () => void }) {
       accessibilityLabel={`${model.count} bills due, ${amount}${next ? `, next ${next}` : ''}`}
       testID="home-bills-banner">
       <Icon
-        name="file-document-alert-outline"
+        name="file-alert-outline"
         size={20}
         color={model.hasOverdue ? c.failedFg : c.primary}
       />

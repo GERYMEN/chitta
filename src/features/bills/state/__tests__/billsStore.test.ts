@@ -11,6 +11,8 @@ jest.mock('../../../../data/repositories/bill.repository', () => ({
     reopen: jest.fn(),
     dismiss: jest.fn(),
     undismiss: jest.fn(),
+    acceptSuggestion: jest.fn(),
+    unacceptSuggestion: jest.fn(),
   },
 }));
 
@@ -64,4 +66,32 @@ it('dismiss / undoDismiss call the repository and refresh', async () => {
   expect(repo.dismiss).toHaveBeenCalledWith(b);
   await useBillsStore.getState().undoDismiss(b);
   expect(repo.undismiss).toHaveBeenCalledWith(b);
+});
+
+describe('R15 suggestion Add / Undo', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    repo.listAll.mockResolvedValue([]);
+  });
+
+  it('acceptSuggestion persists through the repository and reloads', async () => {
+    const suggested = bill({ id: 's1', status: 'suggested' });
+    await useBillsStore.getState().acceptSuggestion(suggested);
+    expect(repo.acceptSuggestion).toHaveBeenCalledWith(suggested);
+    expect(repo.listAll).toHaveBeenCalled();
+  });
+
+  it('Undo of Add returns an unpaid open bill to a suggestion', async () => {
+    useBillsStore.setState({ bills: [bill({ id: 's1', status: 'open' })] });
+    await useBillsStore.getState().undoAcceptSuggestion(bill({ id: 's1', status: 'suggested' }));
+    expect(repo.unacceptSuggestion).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', status: 'open' }));
+  });
+
+  it('Undo of Add does nothing once the bill has a payment or is gone', async () => {
+    useBillsStore.setState({ bills: [bill({ id: 's1', status: 'open', paidMinor: 5000 })] });
+    await useBillsStore.getState().undoAcceptSuggestion(bill({ id: 's1', status: 'suggested' }));
+    useBillsStore.setState({ bills: [] });
+    await useBillsStore.getState().undoAcceptSuggestion(bill({ id: 's1', status: 'suggested' }));
+    expect(repo.unacceptSuggestion).not.toHaveBeenCalled();
+  });
 });

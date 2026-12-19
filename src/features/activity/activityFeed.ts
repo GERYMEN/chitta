@@ -118,9 +118,10 @@ const ICON: Record<AuditFeedEvent['eventType'], string> = {
   meaning_rule_removed: 'playlist-remove',
   bill_created: 'file-document-outline',
   bill_updated: 'file-document-edit-outline',
-  bill_paid: 'file-document-check-outline',
-  bill_reopened: 'file-document-refresh-outline',
-  bill_dismissed: 'file-document-remove-outline',
+  bill_paid: 'file-check-outline',
+  bill_reopened: 'file-refresh-outline',
+  bill_dismissed: 'file-remove-outline',
+  bill_accepted: 'file-plus-outline',
   chain_suggested: 'link-variant',
   chain_accepted: 'link-variant',
   chain_dismissed: 'link-variant-off',
@@ -132,10 +133,11 @@ const ICON: Record<AuditFeedEvent['eventType'], string> = {
   iou_repayment_recorded: 'check-circle-outline',
   iou_repayment_undone: 'undo-variant',
   iou_share_deleted: 'account-remove-outline',
+  iou_share_edited: 'pencil-outline',
   tag_added: 'tag-plus-outline',
   tag_removed: 'tag-remove-outline',
   receipt_added: 'receipt',
-  receipt_removed: 'receipt-text-remove-outline',
+  receipt_removed: 'image-remove',
 };
 
 /** R5i (G3): the relation a chain suggestion proposes (for Activity sentences). */
@@ -729,10 +731,17 @@ export function describeActivity(
       const amount =
         event.metadata?.kind === 'bill_created' ? amountLabel(event.metadata.amountMinor, show) : MASKED_AMOUNT;
       const fromSms = event.metadata?.kind === 'bill_created' && event.metadata.source === 'sms';
+      const suggested = event.metadata?.kind === 'bill_created' && event.metadata.suggested === true;
       sentence = fromSms ? `A bill for ${amount} was found` : `You added a bill for ${amount}`;
-      impact = { text: 'Bill added · not a transaction', tone: 'neutral' };
+      impact = suggested
+        ? { text: 'Suggested · waiting for you to add it', tone: 'pending' }
+        : { text: 'Bill added · not a transaction', tone: 'neutral' };
       break;
     }
+    case 'bill_accepted':
+      sentence = 'You added a suggested bill';
+      impact = { text: 'Bill added · not a transaction', tone: 'neutral' };
+      break;
     case 'bill_updated':
       sentence = 'A bill was updated';
       impact = { text: 'Bill details changed', tone: 'neutral' };
@@ -829,6 +838,12 @@ export function describeActivity(
       const md = event.metadata?.kind === 'iou_share_deleted' ? event.metadata : null;
       sentence = `You removed an IOU of ${md ? amountLabel(md.amountMinor, show) : MASKED_AMOUNT}`;
       impact = { text: 'No longer tracked', tone: 'neutral' };
+      break;
+    }
+    case 'iou_share_edited': {
+      const md = event.metadata?.kind === 'iou_share_edited' ? event.metadata : null;
+      sentence = `You edited an IOU · now ${md ? amountLabel(md.amountMinor, show) : MASKED_AMOUNT}`;
+      impact = { text: 'IOU details changed', tone: 'neutral' };
       break;
     }
     case 'tag_added':

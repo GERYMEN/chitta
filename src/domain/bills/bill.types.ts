@@ -15,7 +15,12 @@ export type BillKind =
   | 'scheduled_debit'
   | 'manual';
 
-export type BillStatus = 'open' | 'paid' | 'dismissed';
+/**
+ * R15: an SMS-found bill starts as 'suggested' — shown on the Bills screen for
+ * the user to Add (-> 'open') or Dismiss. A suggestion is never due, never
+ * notified and never matched to a payment until the user adds it.
+ */
+export type BillStatus = 'open' | 'paid' | 'dismissed' | 'suggested';
 
 export type BillSource = 'sms' | 'manual';
 
@@ -86,4 +91,4 @@ export const BILL_KINDS: ReadonlyArray<BillKind> = [
   'manual',
 ];
 
-export const BILL_STATUSES: ReadonlyArray<BillStatus> = ['open', 'paid', 'dismissed'];
+export const BILL_STATUSES: ReadonlyArray<BillStatus> = ['open', 'paid', 'dismissed', 'suggested'];

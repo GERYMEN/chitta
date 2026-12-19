@@ -73,6 +73,8 @@ export type AuditEventType =
   | 'bill_paid'
   | 'bill_reopened'
   | 'bill_dismissed'
+  /** R15: the user added an SMS-suggested bill to their bills. */
+  | 'bill_accepted'
   /**
    * R5i (G3): a chain suggestion surfaced by the rules engine / accepted /
    * dismissed in Review. Ids + the enum chain kind only — never SMS text, a
@@ -99,6 +101,8 @@ export type AuditEventType =
   | 'iou_repayment_recorded'
   | 'iou_repayment_undone'
   | 'iou_share_deleted'
+  /** The user edited an open IOU (amount / note / due date / direction). */
+  | 'iou_share_edited'
   /**
    * R11 (D-f): a custom tag added to / removed from a transaction (tag +
    * transaction ids only — a tag NAME is user content), a receipt attached /
@@ -277,11 +281,20 @@ export type AuditMetadata =
    * `amountMinor` is the amount due; `paidMinor` the payment just recorded.
    * Never a payee string, SMS text or a sender number.
    */
-  | { kind: 'bill_created'; billId: string; billKind: BillKind; source: BillSource; amountMinor: number }
+  | {
+      kind: 'bill_created';
+      billId: string;
+      billKind: BillKind;
+      source: BillSource;
+      amountMinor: number;
+      /** R15: created as a suggestion the user has to Add. */
+      suggested?: true;
+    }
   | { kind: 'bill_updated'; billId: string; fields: string[] }
   | { kind: 'bill_paid'; billId: string; paidMinor: number; linked: boolean }
   | { kind: 'bill_reopened'; billId: string }
   | { kind: 'bill_dismissed'; billId: string }
+  | { kind: 'bill_accepted'; billId: string }
   /**
    * R5i (G3): chain suggestion events — ids + the enum chain kind only. The
    * audit row's transaction_id is the child. `parentId` is the matched parent
@@ -326,6 +339,16 @@ export type AuditMetadata =
       personId: string;
       direction: 'lent' | 'borrowed';
       amountMinor: number;
+    }
+  | {
+      kind: 'iou_share_edited';
+      shareId: string;
+      personId: string;
+      direction: 'lent' | 'borrowed';
+      /** The amount AFTER the edit. */
+      amountMinor: number;
+      /** Field NAMES only (allow-listed) — never the note text. */
+      fields: string[];
     }
   | { kind: 'tag_added' | 'tag_removed'; tagId: string; transactionId: string }
   | { kind: 'receipt_added' | 'receipt_removed'; transactionId: string };

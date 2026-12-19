@@ -99,7 +99,11 @@ async function listAll(): Promise<Bill[]> {
   return result.rows.map(rowToBill);
 }
 
-export function buildBill(input: CreateBillInput, nowIso: string = new Date().toISOString()): Bill {
+export function buildBill(
+  input: CreateBillInput,
+  nowIso: string = new Date().toISOString(),
+  status: 'open' | 'suggested' = 'open',
+): Bill {
   return {
     id: generateId('bill'),
     accountId: input.accountId,
@@ -109,7 +113,7 @@ export function buildBill(input: CreateBillInput, nowIso: string = new Date().to
     minDueMinor: input.minDueMinor,
     statementDate: input.statementDate,
     dueDate: input.dueDate,
-    status: 'open',
+    status,
     paidMinor: 0,
     paidTransactionId: null,
     source: input.source,
@@ -131,12 +135,13 @@ function createdAudit(bill: Bill): AuditEventInput {
       billKind: bill.kind,
       source: bill.source,
       amountMinor: bill.amountDueMinor,
+      ...(bill.status === 'suggested' ? { suggested: true as const } : {}),
     },
   };
 }
 
-async function create(input: CreateBillInput): Promise<Bill> {
-  const bill = buildBill(input);
+async function create(input: CreateBillInput, status: 'open' | 'suggested' = 'open'): Promise<Bill> {
+  const bill = buildBill(input, undefined, status);
   await getDatabase().transaction(async tx => {
     await upsertTx(tx, bill);
     await auditRepository.insert(tx, createdAudit(bill));
@@ -277,29 +282,78 @@ async function reopenByPaidTransaction(transactionId: string, contributionMinor:
   });
 }
 
-async function setStatus(bill: Bill, status: BillStatus, eventType: 'bill_dismissed' | 'bill_reopened'): Promise<Bill> {
-  const updated: Bill = { ...bill, status, updatedAt: new Date().toISOString() };
+type StatusEvent = 'bill_dismissed' | 'bill_reopened' | 'bill_accepted' | 'bill_updated';
+
+/**
+ * Change a bill's status from what is STORED now, never from the caller's
+ * copy: the row is re-read inside the transaction and the change happens only
+ * when `allowed(current)` holds. A double tap, a stale screen object or an SMS
+ * sync that refreshed the bill in between can't revert a payment or overwrite
+ * newer amounts. Returns the updated bill, or null when nothing changed.
+ */
+async function transitionStatus(
+  billId: string,
+  allowed: (current: Bill) => boolean,
+  status: BillStatus,
+  eventType: StatusEvent,
+): Promise<Bill | null> {
+  let updated: Bill | null = null;
   await getDatabase().transaction(async tx => {
-    await upsertTx(tx, updated);
-    await auditRepository.insert(tx, {
-      eventType,
-      actor: 'user',
-      accountId: updated.accountId,
-      metadata:
-        eventType === 'bill_dismissed'
-          ? { kind: 'bill_dismissed', billId: updated.id }
-          : { kind: 'bill_reopened', billId: updated.id },
-    });
+    const result = await tx.execute('SELECT * FROM bills WHERE id = ?', [billId]);
+    const row = result.rows?.[0];
+    if (!row) return;
+    const current = rowToBill(row as SqlRow);
+    if (!allowed(current)) return;
+    const next: Bill = { ...current, status, updatedAt: new Date().toISOString() };
+    const metadata: AuditEventInput['metadata'] =
+      eventType === 'bill_updated'
+        ? { kind: 'bill_updated', billId: next.id, fields: ['status'] }
+        : { kind: eventType, billId: next.id };
+    await upsertTx(tx, next);
+    await auditRepository.insert(tx, { eventType, actor: 'user', accountId: next.accountId, metadata });
+    updated = next;
   });
   return updated;
 }
 
-async function dismiss(bill: Bill): Promise<Bill> {
-  return setStatus(bill, 'dismissed', 'bill_dismissed');
+/** Dismiss an open bill or an R15 suggestion. */
+async function dismiss(bill: Bill): Promise<Bill | null> {
+  return transitionStatus(
+    bill.id,
+    b => b.status === 'open' || b.status === 'suggested',
+    'dismissed',
+    'bill_dismissed',
+  );
 }
 
-async function undismiss(bill: Bill): Promise<Bill> {
-  return setStatus(bill, 'open', 'bill_reopened');
+/**
+ * Undo of a Dismiss. `bill` is the bill as it was BEFORE the dismiss, so an
+ * R15 suggestion goes back to being a suggestion, not an open bill. Only a
+ * bill that is still dismissed changes.
+ */
+async function undismiss(bill: Bill): Promise<Bill | null> {
+  const stillDismissed = (b: Bill) => b.status === 'dismissed';
+  return bill.status === 'suggested'
+    ? transitionStatus(bill.id, stillDismissed, 'suggested', 'bill_updated')
+    : transitionStatus(bill.id, stillDismissed, 'open', 'bill_reopened');
+}
+
+/** R15: the user adds an SMS-suggested bill — it becomes an open bill. */
+async function acceptSuggestion(bill: Bill): Promise<Bill | null> {
+  return transitionStatus(bill.id, b => b.status === 'suggested', 'open', 'bill_accepted');
+}
+
+/**
+ * R15: Undo of an Add — back to a suggestion, only while the bill is still
+ * open with nothing paid or linked.
+ */
+async function unacceptSuggestion(bill: Bill): Promise<Bill | null> {
+  return transitionStatus(
+    bill.id,
+    b => b.status === 'open' && b.paidMinor === 0 && b.paidTransactionId == null,
+    'suggested',
+    'bill_updated',
+  );
 }
 
 /** The year-month key of a statement (its statement date, else its due date). */
@@ -321,14 +375,20 @@ export interface SmsBillInput {
   sourceHash: string | null;
 }
 
-export type SmsBillOutcome = 'created' | 'updated' | 'duplicate';
+export type SmsBillOutcome = 'suggested' | 'updated' | 'duplicate' | 'resolved';
 
 /**
- * D-d: an SMS bill / statement / future-debit notice becomes an OPEN bill.
- * The same SMS read twice (same content hash) is one bill — a deduped read
- * does nothing. A newer statement for the same account + statement period
- * UPDATES the existing open bill instead of adding one. Never a transaction,
- * never touches balances.
+ * D-d + R15: an SMS bill / statement / future-debit notice becomes a SUGGESTED
+ * bill — the user Adds it (-> open) or Dismisses it on the Bills screen.
+ * Nothing is added to the user's bills automatically.
+ *
+ * - The same SMS read twice (same content hash) is one bill: 'duplicate'.
+ * - A newer statement for the same account + kind + statement period UPDATES
+ *   the existing open bill or pending suggestion instead of adding one.
+ * - When that period's SMS bill was already paid or dismissed, a later
+ *   reminder SMS for it suggests nothing: 'resolved'.
+ *
+ * Never a transaction, never touches balances.
  */
 async function ingestSmsBill(input: SmsBillInput): Promise<SmsBillOutcome> {
   const existing = await listAll();
@@ -336,20 +396,19 @@ async function ingestSmsBill(input: SmsBillInput): Promise<SmsBillOutcome> {
   if (input.sourceHash && existing.some(b => b.sourceHash != null && b.sourceHash === input.sourceHash)) {
     return 'duplicate';
   }
-  // Statement update: an open SMS bill of the same kind on the same account in
-  // the same statement period is refreshed, not duplicated.
+  // Statement update: an open SMS bill (or a pending suggestion) of the same
+  // kind on the same account in the same statement period is refreshed, not
+  // duplicated. A paid / dismissed one means that period is already handled.
   const period = periodKey(input);
-  const sameBill =
-    input.accountId != null && period != null
-      ? existing.find(
-          b =>
-            b.status === 'open' &&
-            b.source === 'sms' &&
-            b.kind === input.kind &&
-            b.accountId === input.accountId &&
-            periodKey(b) === period,
-        )
-      : undefined;
+  const samePeriod = (b: Bill) =>
+    b.source === 'sms' && b.kind === input.kind && b.accountId === input.accountId && periodKey(b) === period;
+  const canMatch = input.accountId != null && period != null;
+  const sameBill = canMatch
+    ? existing.find(b => (b.status === 'open' || b.status === 'suggested') && samePeriod(b))
+    : undefined;
+  if (!sameBill && canMatch && existing.some(b => (b.status === 'paid' || b.status === 'dismissed') && samePeriod(b))) {
+    return 'resolved';
+  }
   if (sameBill) {
     const now = new Date().toISOString();
     const updated: Bill = {
@@ -373,18 +432,21 @@ async function ingestSmsBill(input: SmsBillInput): Promise<SmsBillOutcome> {
     });
     return 'updated';
   }
-  await create({
-    accountId: input.accountId,
-    kind: input.kind,
-    payee: input.payee,
-    amountDueMinor: input.amountDueMinor,
-    minDueMinor: input.minDueMinor,
-    statementDate: input.statementDate,
-    dueDate: input.dueDate,
-    source: 'sms',
-    sourceHash: input.sourceHash,
-  });
-  return 'created';
+  await create(
+    {
+      accountId: input.accountId,
+      kind: input.kind,
+      payee: input.payee,
+      amountDueMinor: input.amountDueMinor,
+      minDueMinor: input.minDueMinor,
+      statementDate: input.statementDate,
+      dueDate: input.dueDate,
+      source: 'sms',
+      sourceHash: input.sourceHash,
+    },
+    'suggested',
+  );
+  return 'suggested';
 }
 
 export const billRepository = {
@@ -396,6 +458,8 @@ export const billRepository = {
   reopenByPaidTransaction,
   dismiss,
   undismiss,
+  acceptSuggestion,
+  unacceptSuggestion,
   ingestSmsBill,
 };
 

@@ -3,10 +3,13 @@ import { iouShareRepository } from '../../../data/repositories/iouShare.reposito
 import { newPerson, peopleRepository } from '../../../data/repositories/people.repository';
 import {
   canLinkAsRepayment,
+  IouSharePatch,
   linkRepaymentPatch,
+  ShareEditError,
   SplitError,
   unlinkRepaymentPatch,
   validateManualAmount,
+  validateShareEdit,
   validateSplit,
 } from '../../../domain/iou/iou.rules';
 import { IouDirection, IouShare, Person, SplitShareInput } from '../../../domain/iou/iou.types';
@@ -66,6 +69,11 @@ interface IouState {
   remove: (share: IouShare) => Promise<void>;
   /** Undo of `remove`: put the same share back. */
   restore: (share: IouShare) => Promise<void>;
+  /**
+   * Edit an open share. Returns the share as it was before (for Undo), or why
+   * it could not be saved. 'missing' = it was settled or deleted meanwhile.
+   */
+  editShare: (share: IouShare, patch: IouSharePatch) => Promise<{ prior: IouShare } | ShareEditError | 'missing'>;
 }
 
 function replaceTransaction(row: Transaction): void {
@@ -232,6 +240,18 @@ export const useIouStore = create<IouState>((set, get) => ({
     await iouShareRepository.remove(share, unlinked);
     if (unlinked) replaceTransaction(unlinked);
     await get().refresh();
+  },
+  editShare: async (share, patch) => {
+    const current = get().shares.find(s => s.id === share.id) ?? share;
+    const expense = current.sourceTransactionId
+      ? useTransactionsStore.getState().transactions.find(t => t.id === current.sourceTransactionId)
+      : undefined;
+    const clean: IouSharePatch = { ...patch, note: patch.note?.trim() ? patch.note.trim() : null };
+    const error = validateShareEdit(current, clean, get().shares, expense ? expense.amountMinor : null);
+    if (error) return error;
+    const result = await iouShareRepository.update(current.id, clean);
+    await get().refresh();
+    return result ? { prior: result.before } : 'missing';
   },
   restore: async share => {
     const credit =

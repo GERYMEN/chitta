@@ -216,6 +216,9 @@ export function AccountsScreen() {
           <Text style={styles.billsEntryLabel}>Bills & dues</Text>
           <Text style={styles.billsEntryCount}>
             {bills.filter(b => b.status === 'open').length} open
+            {bills.some(b => b.status === 'suggested')
+              ? ` · ${bills.filter(b => b.status === 'suggested').length} to review`
+              : ''}
           </Text>
           <Icon name="chevron-right" size={22} color={c.outline} />
         </Pressable>

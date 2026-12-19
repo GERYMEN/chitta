@@ -17,6 +17,7 @@ import { useTransactionsStore } from '../../transactions/state/transactionsStore
 import { SettleError, useIouStore } from '../state/iouStore';
 import { RepaymentSheet } from '../components/RepaymentSheet';
 import { ManualIouSheet } from '../components/ManualIouSheet';
+import { EditIouSheet } from '../components/EditIouSheet';
 import { initialsOf } from '../components/PersonBalanceCard';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -40,7 +41,7 @@ function fmtMonthYear(iso: string): string {
 /**
  * R10 (D-f): one person's shares, styled to DESIGN.md "Vibrant Pulse". A contact
  * + net card (with lent / borrowed / last-settled sub-metrics), the active
- * splits as action cards (Mark paid / Delete, 5 s Undo), and a settlement
+ * splits as action cards (Edit / Mark paid / Delete, 5 s Undo), and a settlement
  * history that reveals old settled entries behind "Show settled".
  */
 export function PersonIousScreen() {
@@ -62,6 +63,7 @@ export function PersonIousScreen() {
   const [showSettled, setShowSettled] = useState(false);
   const [repaying, setRepaying] = useState<IouShare | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<IouShare | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -240,7 +242,7 @@ export function PersonIousScreen() {
                 <View style={styles.shareTop}>
                   <View style={styles.shareIcon}>
                     <Icon
-                      name={share.sourceTransactionId ? 'receipt-text-outline' : 'cash'}
+                      name={share.sourceTransactionId ? 'receipt' : 'cash'}
                       size={22}
                       color={c.primary}
                     />
@@ -279,13 +281,22 @@ export function PersonIousScreen() {
                   </View>
                 </View>
                 <View style={styles.shareActions}>
-                  <Button
-                    label="Delete"
-                    variant="ghost"
+                  <Pressable
+                    onPress={() => setEditing(share)}
+                    style={styles.editAction}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit IOU"
+                    testID="person-edit">
+                    <Icon name="pencil-outline" size={22} color={c.primary} />
+                  </Pressable>
+                  <Pressable
                     onPress={() => confirmDelete(share)}
-                    style={styles.shareAction}
-                    testID="person-delete"
-                  />
+                    style={styles.editAction}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete IOU"
+                    testID="person-delete">
+                    <Icon name="delete-outline" size={22} color={c.failedFg} />
+                  </Pressable>
                   <Button
                     label={share.direction === 'lent' ? 'Record repayment' : 'Mark paid'}
                     variant="brand"
@@ -338,6 +349,7 @@ export function PersonIousScreen() {
       </ScrollView>
 
       <RepaymentSheet visible={repaying != null} onClose={() => setRepaying(null)} share={repaying} onSettle={onSettle} />
+      <EditIouSheet share={editing} onClose={() => setEditing(null)} />
       <ManualIouSheet
         visible={adding}
         onClose={() => setAdding(false)}
@@ -420,8 +432,17 @@ const makeStyles = (c: ColorTokens) =>
     shareAmount: { ...typography.headlineMd },
     shareDir: { ...typography.labelSm, marginTop: 2 },
     shareActions: { flexDirection: 'row', gap: spacing.sm, borderTopColor: c.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
-    // Uniform height: the ghost Delete (48) matches the brand settle button (56).
     shareAction: { flex: 1, minHeight: 56 },
+    // Edit + Delete are compact icon buttons (48 wide, 56 tall like the settle
+    // button) so "Record repayment" keeps one line on a narrow phone.
+    editAction: {
+      width: 48,
+      minHeight: 56,
+      borderRadius: radii.full,
+      backgroundColor: c.surfaceContainerHigh,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
 
     historyRow: {
       flexDirection: 'row',
