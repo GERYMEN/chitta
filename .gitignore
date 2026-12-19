@@ -77,3 +77,34 @@ yarn-error.log
 # Orchestrator run logs (raw executor transcripts; may contain device output)
 ongoing/**/*.log
 docs/prototype/screenshots/
+
+# Local tools and editor state
+.claude/
+.vscode/
+*.swp
+*~
+
+# Screenshots and local captures (may contain personal data)
+.shots/
+/*.png
+/Screenshot*
+**/device-screen*.png
+
+# Design exports kept outside the repo
+reference/
+
+# Agent skill bundles (local tooling)
+*.skill
+
+# Build outputs and signing secrets
+*.apk
+*.aab
+*.jks
+*.p12
+*.p8
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
