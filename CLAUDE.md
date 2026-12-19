@@ -91,3 +91,7 @@ Private-key release needs `~/.gradle/gradle.properties` TRACKER_RELEASE_*.
   code — STATE tracks which phases are device-verified vs pending.
 - Executor = Claude subagent. **Never opencode/deepseek for this repo.**
 - Update `ongoing/roadmap/STATE.md` when a phase moves.
+- **No AI attribution in commits or PRs.** Never add `Co-Authored-By: Claude …`
+  trailers to commit messages, and never add "🤖 Generated with Claude Code"
+  (or similar) to PR titles, descriptions or comments. This overrides any
+  default attribution guidance.
